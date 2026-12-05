@@ -1,0 +1,639 @@
+{
+  "name": "Canela Rewards - API (Supabase)",
+  "nodes": [
+    {
+      "id": "wh",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "canela-rewards-api",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      }
+    },
+    {
+      "id": "prep",
+      "name": "Preparar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const q = Object.assign({}, $input.first().json.query || {}, $input.first().json.body || {});\nconst s = v => (v == null ? '' : String(v)).trim();\nconst action = s(q.action);\n\n// Límite de consultas por IP (30/11/2026): que nadie pueda ir probando códigos DC-001, DC-002… para sacar nombres.\n// Por IP y cada 10 minutos. El escáner de tienda usa \"buscar\" en cada cliente: 40 deja margen de sobra.\nconst LIMITES = { buscar: 40, acceder: 10, registrar: 10 };\nif (LIMITES[action]) {\n  const cab = $input.first().json.headers || {};\n  const ip = s(cab['x-forwarded-for']).split(',')[0].trim() || 'desconocida';\n  let hsh = 0; for (const ch of ip) hsh = (hsh * 31 + ch.charCodeAt(0)) >>> 0;   // la IP no se guarda tal cual\n  const clave = action + ':' + hsh.toString(36), ahora = Date.now(), st = $getWorkflowStaticData('global');\n  st.lim = st.lim || {};\n  for (const k in st.lim) if (ahora - st.lim[k].t > 600000) delete st.lim[k];\n  const e = st.lim[clave] || { t: ahora, n: 0 };\n  if (e.n >= LIMITES[action]) return [{ json: { tipo: 'directo', respuesta: { ok: false, error: 'Demasiadas consultas seguidas. Espera unos minutos y vuelve a probar.' } } }];\n  e.n++; st.lim[clave] = e;\n}\n\n// PIN de empleado: el mismo que tenia el Apps Script. Para cambiarlo, edita SOLO esta linea.\nconst PIN_EMPLEADO = '1234';\n\nconst responder = r => [{ json: { tipo: 'directo', respuesta: r } }];\nconst rpc = (fn, args) => [{ json: { tipo: 'rpc', fn, args } }];\n\nswitch (action) {\n  case 'ping':   return responder({ ok: true, mensaje: 'Canela Rewards API activa', version: '2.0-supabase' });\n  case 'config': return responder({ ok: true, diasDescuento: [1, 2, 3, 4], descuentoCorporativo: 10 });\n  case 'buscar': return rpc('tarjeta_buscar', { p_id: s(q.id) });\n  case 'acceder': return rpc('tarjeta_acceder', { p_valor: s(q.valor) });\n  case 'stats':  return rpc('tarjeta_stats', {});\n  case 'sello':\n  case 'canjear':\n    if (s(q.pin) !== PIN_EMPLEADO) return responder({ ok: false, error: 'PIN incorrecto' });\n    return rpc(action === 'sello' ? 'tarjeta_sello' : 'tarjeta_canjear', { p_id: s(q.id), p_sucursal: s(q.sucursal) });\n  case 'registrar':\n    return rpc('tarjeta_registrar', { p: { nombre: s(q.nombre), telefono: s(q.telefono), email: s(q.email),\n      cumpleanos: s(q.cumpleanos), sucursal: s(q.sucursal), empresa: s(q.empresa), corporativo: s(q.corporativo) } });\n  case 'wallet': return [{ json: { tipo: 'wallet', id: s(q.id) } }];\n  // Mis datos (24/11/2026): llegan por POST (formulario), nunca en la URL. Ver redivia/base-de-datos/018_mis_datos.sql\n  case 'datos':\n    return [{ json: { tipo: 'datos', fn: 'tarjeta_datos', args: { p: { id: s(q.id), verificacion: s(q.verificacion), nombre: s(q.nombre),\n      telefono: s(q.telefono), email: s(q.email), cumpleanos: s(q.cumpleanos) } } } }];\n  case 'confirmar':\n    return [{ json: { tipo: 'datos', fn: 'tarjeta_confirmar_email', args: { p_token: s(q.t) } } }];\n  default: return responder({ ok: false, error: 'Accion no valida. Usa: buscar, sello, canjear, registrar, stats, wallet, config, ping' });\n}"
+      }
+    },
+    {
+      "id": "sw",
+      "name": "Tipo",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "directo",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "directo",
+                    "leftValue": "={{ $json.tipo }}",
+                    "rightValue": "directo",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "rpc",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "rpc",
+                    "leftValue": "={{ $json.tipo }}",
+                    "rightValue": "rpc",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "wallet",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "wallet",
+                    "leftValue": "={{ $json.tipo }}",
+                    "rightValue": "wallet",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "datos",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "datos",
+                    "leftValue": "={{ $json.tipo }}",
+                    "rightValue": "datos",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "rd",
+      "name": "Responder directo",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        680,
+        -180
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.respuesta) }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "rpc",
+      "name": "Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput",
+      "position": [
+        680,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://TU-PROYECTO.supabase.co/rest/v1/rpc/{{ $json.fn }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.args) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "res",
+      "name": "Resultado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\n// PostgREST devuelve el JSON de la funcion tal cual; si algo falla trae { message } o { error }\nif (r && typeof r.ok === 'boolean') return [{ json: { respuesta: r } }];\nconst msg = (r && (r.message || (r.error && (r.error.message || r.error)))) || 'respuesta inesperada';\nreturn [{ json: { respuesta: { ok: false, error: 'Error del servidor: ' + msg } } }];"
+      }
+    },
+    {
+      "id": "rr",
+      "name": "Responder",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.respuesta) }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "wal",
+      "name": "Wallet (Apps Script)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        680,
+        180
+      ],
+      "parameters": {
+        "url": "=https://script.google.com/macros/s/{{APPS_SCRIPT_ID}}/exec?action=wallet&id={{ encodeURIComponent($json.id) }}",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": true
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "wres",
+      "name": "Resultado wallet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        180
+      ],
+      "parameters": {
+        "jsCode": "const r = $input.first().json; return [{ json: { respuesta: (r && typeof r.ok === 'boolean') ? r : { ok: false, error: 'No se pudo generar el pase' } } }];"
+      }
+    },
+    {
+      "id": "rw",
+      "name": "Responder wallet",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        180
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.respuesta) }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "rpcd",
+      "name": "Supabase datos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        680,
+        360
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://TU-PROYECTO.supabase.co/rest/v1/rpc/{{ $json.fn }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.args) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "dres",
+      "name": "Resultado datos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        360
+      ],
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nif (r && typeof r.ok === 'boolean') { const correo = r._correo || null; const resp = Object.assign({}, r); delete resp._correo;\n  return [{ json: { respuesta: resp, correo } }]; }\nconst msg = (r && (r.message || (r.error && (r.error.message || r.error)))) || 'respuesta inesperada';\nreturn [{ json: { respuesta: { ok: false, error: 'Error del servidor: ' + msg }, correo: null } }];"
+      }
+    },
+    {
+      "id": "rdat",
+      "name": "Responder datos",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        360
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.respuesta) }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Access-Control-Allow-Origin",
+                "value": "*"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "dif",
+      "name": "¿Hay correo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1340,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c",
+              "leftValue": "={{ !!($json.correo && $json.correo.para) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "dmail",
+      "name": "Montar correo datos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        340
+      ],
+      "parameters": {
+        "jsCode": "const k = $input.first().json.correo;\nconst TARJETA_URL = 'https://dulcecanelapanama.com/dulce-canela-loyalty-card.html';\nconst e = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst hola = k.nombre ? '¡Hola, ' + e(k.nombre.charAt(0).toUpperCase() + k.nombre.slice(1).toLowerCase()) + '!' : '¡Hola!';\nconst marco = (titulo, cuerpo) => '<div style=\"background:#FDF8F2;padding:28px 14px;font-family:Arial,Helvetica,sans-serif\">'\n  + '<div style=\"max-width:520px;margin:0 auto;background:#fff;border-radius:12px;padding:26px 24px;text-align:center;color:#1A1A1A\">'\n  + '<img src=\"https://dulcecanelapanama.com/logo.png\" alt=\"Dulce Canela\" style=\"width:130px;margin:0 auto 16px;display:block\">'\n  + '<h2 style=\"color:#836A3C;margin:0 0 14px;font-size:21px\">' + titulo + '</h2>' + cuerpo\n  + '<p style=\"font-size:11px;color:#7A7A7A;margin:22px 0 0\">Dulce Canela Albrook Mall · Panamá · <a href=\"mailto:correo@ejemplo.com\" style=\"color:#836A3C\">correo@ejemplo.com</a></p></div></div>';\nif (k.tipo === 'confirmar') {\n  const url = TARJETA_URL + '?confirmar=' + encodeURIComponent(k.token);\n  return [{ json: { para: k.para, asunto: 'Confirma tu nuevo correo en Dulce Canela', html: marco('Confirma tu correo',\n    '<p style=\"font-size:15px;margin:0 0 10px\"><b>' + hola + '</b></p><p style=\"font-size:15px;line-height:1.5;margin:0 0 18px\">Pediste usar este correo en tu tarjeta de Dulce Canela. Pulsa el botón para confirmarlo; tus cupones pasarán a este correo.</p>'\n    + '<a href=\"' + url + '\" style=\"display:inline-block;background:#00AFEF;color:#fff;text-decoration:none;font-weight:bold;padding:13px 26px;border-radius:100px\">Confirmar mi correo</a>'\n    + '<p style=\"font-size:12px;color:#7A7A7A;margin:18px 0 0\">El enlace vale 24 horas. Si no pediste este cambio, ignora este correo: no se cambiará nada.</p>') } }];\n}\nreturn [{ json: { para: k.para, asunto: 'Tu correo de Dulce Canela ha cambiado', html: marco('Tu correo ha cambiado',\n  '<p style=\"font-size:15px;margin:0 0 10px\"><b>' + hola + '</b></p><p style=\"font-size:15px;line-height:1.5;margin:0\">A partir de ahora tu tarjeta de Dulce Canela usa el correo <b>' + e(k.nuevo) + '</b>. Tus cupones y avisos llegarán allí.</p>'\n  + '<p style=\"font-size:13px;color:#7A7A7A;line-height:1.5;margin:16px 0 0\">Si no fuiste tú, avísanos cuanto antes en tienda o escribiendo a correo@ejemplo.com.</p>') } }];"
+      }
+    },
+    {
+      "id": "dsend",
+      "name": "Enviar correo datos",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "onError": "continueRegularOutput",
+      "position": [
+        1780,
+        340
+      ],
+      "parameters": {
+        "fromEmail": "Dulce Canela Panamá <correo@ejemplo.com>",
+        "toEmail": "={{ $json.para }}",
+        "subject": "={{ $json.asunto }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "whp",
+      "name": "Webhook POST",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "canela-rewards-api",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Preparar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook POST": {
+      "main": [
+        [
+          {
+            "node": "Preparar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar": {
+      "main": [
+        [
+          {
+            "node": "Tipo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tipo": {
+      "main": [
+        [
+          {
+            "node": "Responder directo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wallet (Apps Script)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Supabase datos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supabase datos": {
+      "main": [
+        [
+          {
+            "node": "Resultado datos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resultado datos": {
+      "main": [
+        [
+          {
+            "node": "Responder datos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder datos": {
+      "main": [
+        [
+          {
+            "node": "¿Hay correo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Hay correo?": {
+      "main": [
+        [
+          {
+            "node": "Montar correo datos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Montar correo datos": {
+      "main": [
+        [
+          {
+            "node": "Enviar correo datos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supabase": {
+      "main": [
+        [
+          {
+            "node": "Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resultado": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wallet (Apps Script)": {
+      "main": [
+        [
+          {
+            "node": "Resultado wallet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resultado wallet": {
+      "main": [
+        [
+          {
+            "node": "Responder wallet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
