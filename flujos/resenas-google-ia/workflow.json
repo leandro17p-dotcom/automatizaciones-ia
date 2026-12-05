@@ -1,0 +1,2367 @@
+{
+  "name": "Reseñas Auto v3",
+  "nodes": [
+    {
+      "id": "8e33cd43-d0bc-4b43-a531-66b7a63d1bef",
+      "name": "Revisar cada hora",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -2752,
+        208
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "49c41f72-0ca4-472e-b4f5-43c23845af87",
+      "name": "¿Hay reseñas?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -1712,
+        208
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cond-has-reviews",
+              "leftValue": "={{ $json.rating }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            },
+            {
+              "id": "345184fd-3393-47fe-92a6-ac1e2c2ef932",
+              "leftValue": "{{ $json.comment }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d6de618e-fc03-40d7-9bb0-865a099398a2",
+      "name": "¿4-5 Estrellas?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -1472,
+        208
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cond-rating",
+              "leftValue": "={{ $json.rating }}",
+              "rightValue": 4,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e7ef3acc-77da-4200-ada0-a99f189c6d22",
+      "name": "Gemini - Respuesta Positiva",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": false,
+      "maxTries": 1,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "position": [
+        -1216,
+        80
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "authentication": "genericCredentialType",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ role: 'user', parts: [{ text: \"You are the community manager of \" + ($json.cliente || \"the business\") + \" (location: \" + $json.franchiseName + \"). BRAND RULES (follow strictly): \" + ($json.tono || \"Be warm, professional and concise.\") + \" Do NOT invent contact details and never output placeholders such as 'email address or phone number' or any text in brackets; if you invite the customer to get in touch, say it generically. Write a warm, personalized 2-3 sentence reply to this positive \" + $json.rating + \"-star Google review. Reply ONLY in \" + $json.replyLang + \" — do NOT use any other language. \" + (($json.examples && $json.examples.length > 0) ? \"Match the tone and style of these previous replies that the owner approved (do NOT copy them verbatim, just match the voice):\\n\" + $json.examples.map(e => \"- Customer: \\\"\" + e.comment + \"\\\"\\n  Reply: \\\"\" + e.reply + \"\\\"\").join(\"\\n\") + \"\\n\\n\" : \"\") + \"Customer: \" + ($json.authorName || \"Cliente\") + \". Comment: \" + ($json.comment || \"(no comment, just stars)\") + \". Reply in \" + $json.replyLang + \":\" }] }] }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 5000
+            }
+          },
+          "timeout": 90000
+        },
+        "genericAuthType": "httpQueryAuth"
+      }
+    },
+    {
+      "id": "469b0a11-82d9-42fb-8b49-1ab5afe487ef",
+      "name": "Gemini - Respuesta Negativa",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": false,
+      "maxTries": 1,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "position": [
+        -1216,
+        352
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "authentication": "genericCredentialType",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ role: 'user', parts: [{ text: \"You are the community manager of \" + ($json.cliente || \"the business\") + \" (location: \" + $json.franchiseName + \"). BRAND RULES (follow strictly): \" + ($json.tono || \"Be warm, professional and concise.\") + \" Do NOT invent contact details and never output placeholders such as 'email address or phone number' or any text in brackets; if you invite the customer to get in touch, say it generically. Write an empathetic, non-defensive 2-3 sentence reply to this negative \" + $json.rating + \"-star Google review, acknowledging the issue and offering a solution (invite to contact or compensate). Reply ONLY in \" + $json.replyLang + \" — do NOT use any other language. \" + (($json.examples && $json.examples.length > 0) ? \"Match the tone and style of these previous replies that the owner approved (do NOT copy them verbatim, just match the voice):\\n\" + $json.examples.map(e => \"- Customer: \\\"\" + e.comment + \"\\\"\\n  Reply: \\\"\" + e.reply + \"\\\"\").join(\"\\n\") + \"\\n\\n\" : \"\") + \"Customer: \" + ($json.authorName || \"Cliente\") + \". Comment: \" + ($json.comment || \"(no comment)\") + \". Reply in \" + $json.replyLang + \":\" }] }] }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 5000
+            }
+          },
+          "timeout": 90000
+        },
+        "genericAuthType": "httpQueryAuth"
+      }
+    },
+    {
+      "id": "39e682e0-403f-499b-b1e8-5c90c98bc75f",
+      "name": "Telegram - Notificar Positiva",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        -352,
+        80
+      ],
+      "parameters": {
+        "chatId": "={{ $('Preparar Respuesta').item.json.avisoChat || '{{TELEGRAM_CHAT_ID}}' }}",
+        "text": "={{ $json.error ? ('❌ *ERROR auto-respuesta positiva*\\n\\n' + (($json.error && $json.error.message) || 'Error desconocido') + '\\n\\n📍 Franquicia: ' + $('Preparar Respuesta').item.json.franchiseName + '\\n⭐ Valoración: ' + $('Preparar Respuesta').item.json.rating + ' estrellas\\n👤 Cliente: ' + $('Preparar Respuesta').item.json.authorName + '\\n💬 Reseña: ' + ($('Preparar Respuesta').item.json.comment || 'Sin comentario') + '\\n\\n_Responde manualmente en Google Business Profile_') : ('✅ *Reseña Positiva Respondida*\\n\\n📍 *Franquicia:* ' + $('Preparar Respuesta').item.json.franchiseName + '\\n⭐ *Valoración:* ' + $('Preparar Respuesta').item.json.rating + ' estrellas\\n👤 *Cliente:* ' + $('Preparar Respuesta').item.json.authorName + '\\n💬 *Reseña:* ' + ($('Preparar Respuesta').item.json.comment || 'Sin comentario') + '\\n\\n🤖 *Respuesta automática:*\\n' + $('Preparar Respuesta').item.json.aiResponse + '\\n\\n_Respuesta publicada automáticamente_') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_notification": true,
+          "parse_mode": "Markdown"
+        }
+      }
+    },
+    {
+      "id": "8bff3cb8-be85-4589-abd2-ebe52e0e6b57",
+      "name": "Telegram - Pedir Aprobación",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        -736,
+        352
+      ],
+      "parameters": {
+        "chatId": "={{ $json.avisoChat || '{{TELEGRAM_CHAT_ID}}' }}",
+        "text": "=⚠️ *Reseña {{ $json.type === 'positiva' ? 'Positiva' : 'Negativa' }} - Requiere Aprobación*\n\n📍 *Franquicia:* {{ $json.franchiseName }}\n⭐ *Valoración:* {{ $json.rating }} estrellas\n👤 *Cliente:* {{ $json.authorName }}\n💬 *Reseña:* {{ $json.comment || 'Sin comentario' }}\n\n🤖 *Borrador de respuesta:*\n{{ $json.aiResponse }}\n\n_Responde con ✅ para aprobar o escribe una respuesta alternativa_\n🔒{{ $json.reviewFullName.replace(/_/g, '\\\\_') }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ Aprobar",
+                    "additionalFields": {
+                      "callback_data": "approve"
+                    }
+                  },
+                  {
+                    "text": "🔄 Regenerar",
+                    "additionalFields": {
+                      "callback_data": "regenerate"
+                    }
+                  },
+                  {
+                    "text": "❌ Rechazar",
+                    "additionalFields": {
+                      "callback_data": "reject"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "🗑️ Descartar",
+                    "additionalFields": {
+                      "callback_data": "discard"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_notification": false,
+          "disable_web_page_preview": false,
+          "parse_mode": "Markdown",
+          "reply_to_message_id": 0,
+          "message_thread_id": 0
+        }
+      }
+    },
+    {
+      "id": "adf53b6d-9602-4cd7-932c-725a66cf4241",
+      "name": "Lunes 9AM - Analytics",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -2720,
+        608
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cb808b7a-97c5-4618-a38f-9a2d60a05ceb",
+      "name": "Generar Informe Semanal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1936,
+        608
+      ],
+      "parameters": {
+        "jsCode": "// ============================================================\n// Informe Semanal v5 - Dulce Canela (branded)\n// Paleta: cinnamon #836A3C, caramel #D2AE6D, sky #00AFEF, cream #FDF8F2\n// ============================================================\nconst items = $('Get reviews Analytics').all();\nconst franchises = $('Lista Franquicias Analytics').all();\nconst now = new Date();\nconst ratingMap = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };\n\nconst C = {\n  cinnamon: '#836A3C',\n  cinnamonDark: '#5f4c28',\n  caramel: '#D2AE6D',\n  caramelLight: '#E8D4AA',\n  sky: '#00AFEF',\n  skyHover: '#0096cc',\n  skyTint: '#E6F7FD',\n  cream: '#FDF8F2',\n  paper: '#F6EFE4',\n  white: '#FFFFFF',\n  ink: '#1A1A1A',\n  ink2: '#333333',\n  muted: '#7A7A7A',\n  line: '#EAE0D0',\n  positive: '#2a9d8f',\n  warning: '#e67e22',\n  danger: '#c0392b',\n  dangerBg: '#fdf4f4',\n  warnBg: '#fff8ec'\n};\n\nconst F_HEAD = \"'Montserrat', 'Helvetica Neue', Arial, sans-serif\";\nconst F_BODY = \"'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif\";\nconst LOGO_URL = \"https://files.catbox.moe/5tgogp.png\"\n\n\n// --------- Helpers ----------\nconst pad = (n) => String(n).padStart(2, '0');\nconst fmt = (n, d = 2) => (Math.round(n * Math.pow(10, d)) / Math.pow(10, d)).toFixed(d);\nconst fmtDate = (d) => pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear();\nconst esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst cleanComment = (c) => String(c || '').replace(/\\s+/g, ' ').trim();\nconst truncate = (s, n) => { s = String(s || ''); return s.length > n ? s.substring(0, n - 1) + '…' : s; };\n\nconst weekStart = (weeksAgo) => {\n  const d = new Date(now);\n  d.setHours(0, 0, 0, 0);\n  d.setDate(d.getDate() - 7 * weeksAgo);\n  return d;\n};\nconst weekEnd = (weeksAgo) => {\n  const s = weekStart(weeksAgo - 1);\n  return new Date(s.getTime() - 1);\n};\n\nconst thisWeekStart = weekStart(1);\nconst periodStr = fmtDate(thisWeekStart) + ' - ' + fmtDate(now);\n\n// --------- Aggregate per franchise ----------\nconst byLocationId = {};\nfor (const f of franchises) {\n  const j = (f && f.json) ? f.json : {};\n  if (j.locationId != null) byLocationId[String(j.locationId)] = j;\n}\n\nconst franchiseStats = [];\nconst weekAvgs = [0, 0, 0, 0].map(() => ({ sum: 0, count: 0 }));\nlet globalTotal = 0;\nlet globalNew = 0;\nlet respondedNew = 0;\nconst allCommentsThisWeek = [];\nlet bestReview = null;\nlet worstReview = null;\nlet totalRespondMs = 0;\nlet respondMsCount = 0;\n\nfor (let i = 0; i < items.length; i++) {\n  const item = items[i];\n  const reviews = (item.json && item.json.reviews) || [];\n  const locFromReview = (reviews[0] && reviews[0].name && reviews[0].name.split('/')[3]) || '';\n  const franq = byLocationId[locFromReview] || (franchises[i] && franchises[i].json) || {};\n  const franchiseName = franq.name || 'Desconocido';\n  const locationId = franq.locationId || locFromReview || '';\n\n  const total = reviews.length;\n  globalTotal += total;\n\n  const totalSum = reviews.reduce((a, r) => a + (ratingMap[r.starRating] || 0), 0);\n  const totalAvg = total ? totalSum / total : 0;\n\n  const thisWeekReviews = reviews.filter(r => {\n    const t = Date.parse(r.createTime || '');\n    return Number.isFinite(t) && t >= thisWeekStart.getTime();\n  });\n\n  globalNew += thisWeekReviews.length;\n  for (const r of thisWeekReviews) {\n    if (r.reviewReply) {\n      respondedNew++;\n      // compute response time\n      const ct = Date.parse(r.createTime || '');\n      const ut = Date.parse((r.reviewReply && r.reviewReply.updateTime) || '');\n      if (Number.isFinite(ct) && Number.isFinite(ut) && ut > ct) {\n        totalRespondMs += (ut - ct);\n        respondMsCount++;\n      }\n    }\n    if (r.comment && r.comment.trim()) allCommentsThisWeek.push('- ' + cleanComment(r.comment).substring(0, 280));\n    const rat = ratingMap[r.starRating] || 0;\n    if (!bestReview || rat > (bestReview._rating || 0) || (rat === (bestReview._rating || 0) && (r.comment || '').length > ((bestReview.comment || '').length))) {\n      if (rat >= 5 && r.comment) bestReview = { ...r, _rating: rat, _franchise: franchiseName };\n    }\n    if (rat > 0 && rat <= 3 && r.comment && (!worstReview || rat < worstReview._rating || (rat === worstReview._rating && (r.comment || '').length > (worstReview.comment || '').length))) {\n      worstReview = { ...r, _rating: rat, _franchise: franchiseName };\n    }\n  }\n\n  // per-week avg for global trend\n  for (let wk = 0; wk < 4; wk++) {\n    const ws = weekStart(wk + 1).getTime();\n    const we = wk === 0 ? now.getTime() : weekStart(wk).getTime() - 1;\n    for (const r of reviews) {\n      const t = Date.parse(r.createTime || '');\n      if (Number.isFinite(t) && t >= ws && t <= we) {\n        weekAvgs[wk].sum += (ratingMap[r.starRating] || 0);\n        weekAvgs[wk].count++;\n      }\n    }\n  }\n\n  // last week vs this week avg (for delta badge)\n  const lastWeekStart = weekStart(2).getTime();\n  const lastWeekEnd = thisWeekStart.getTime() - 1;\n  const lastWeekReviews = reviews.filter(r => {\n    const t = Date.parse(r.createTime || '');\n    return Number.isFinite(t) && t >= lastWeekStart && t <= lastWeekEnd;\n  });\n\n  const weekSum = thisWeekReviews.reduce((a, r) => a + (ratingMap[r.starRating] || 0), 0);\n  const thisWeekAvg = thisWeekReviews.length ? weekSum / thisWeekReviews.length : 0;\n  const lastWeekAvg = lastWeekReviews.length ? lastWeekReviews.reduce((a, r) => a + (ratingMap[r.starRating] || 0), 0) / lastWeekReviews.length : 0;\n\n  // rating distribution this week\n  const ratingDist = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };\n  for (const r of thisWeekReviews) {\n    const rt = ratingMap[r.starRating] || 0;\n    if (ratingDist[rt] != null) ratingDist[rt]++;\n  }\n\n  // 1-3 stars this week, separated by respondida/pendiente\n  const negatives = thisWeekReviews.filter(r => (ratingMap[r.starRating] || 0) >= 1 && (ratingMap[r.starRating] || 0) <= 3).map(r => ({ ...r, _rating: ratingMap[r.starRating] || 0 }));\n\n  franchiseStats.push({\n    name: franchiseName,\n    locationId,\n    total,\n    totalAvg,\n    nuevas: thisWeekReviews.length,\n    thisWeekAvg,\n    lastWeekAvg,\n    delta: thisWeekAvg && lastWeekAvg ? thisWeekAvg - lastWeekAvg : 0,\n    ratingDist,\n    negatives\n  });\n}\n\n// --------- Global ----------\nconst curGlobalWeekAvg = weekAvgs[0].count ? weekAvgs[0].sum / weekAvgs[0].count : 0;\nconst prevGlobalWeekAvg = weekAvgs[1].count ? weekAvgs[1].sum / weekAvgs[1].count : 0;\nconst globalDelta = curGlobalWeekAvg && prevGlobalWeekAvg ? curGlobalWeekAvg - prevGlobalWeekAvg : 0;\nconst respondRatePct = globalNew ? Math.round((respondedNew / globalNew) * 100) : 100;\nconst avgResponseMs = respondMsCount ? totalRespondMs / respondMsCount : 0;\nconst avgResponseH = avgResponseMs / (1000 * 60 * 60);\n\n// sort franchises by delta to pick best / worst\nconst ranked = [...franchiseStats].filter(f => f.nuevas > 0).sort((a, b) => b.delta - a.delta);\nconst bestFranchise = ranked[0];\nconst worstFranchise = ranked[ranked.length - 1];\n\n// sentiment breakdown (this week, based on stars)\nlet posN = 0, neuN = 0, negN = 0;\nfor (const f of franchiseStats) {\n  for (const r of f.negatives) {\n    if (r._rating === 3) neuN++;\n    else if (r._rating <= 2) negN++;\n  }\n  const pos5 = f.ratingDist[5] || 0;\n  const pos4 = f.ratingDist[4] || 0;\n  posN += (pos5 + pos4);\n}\nconst totalSent = posN + neuN + negN;\nconst posPct = totalSent ? Math.round((posN / totalSent) * 100) : 0;\nconst neuPct = totalSent ? Math.round((neuN / totalSent) * 100) : 0;\nconst negPct = totalSent ? Math.max(0, 100 - posPct - neuPct) : 0;\n\n// proactive alerts: any franchise with delta < -0.3\nconst proactiveAlerts = franchiseStats.filter(f => f.nuevas > 0 && f.lastWeekAvg > 0 && f.delta <= -0.3);\n\n// --------- Gemini topics ----------\nconst GEMINI_URL = null; // key eliminada: la llamada se hace en el nodo 'Gemini Temas IA' con credencial\nlet topics = [];\nlet debugErr = null;\nif (false) { // DESACTIVADO: la llamada Gemini se movio al nodo HTTP 'Gemini Temas IA'\n  const sample = allCommentsThisWeek.slice(0, 60).join('\\n');\n  const prompt = 'Analiza estos comentarios de clientes de la cadena de panaderias Dulce Canela (cinnamon rolls) de la ultima semana y devuelve EXACTAMENTE en JSON (sin texto adicional ni markdown) este formato: {\"temas\":[{\"tema\":\"...\",\"sentimiento\":\"positivo|negativo|mixto\",\"frecuencia\":\"alta|media|baja\",\"descripcion\":\"...\"}]}. Devuelve MAXIMO 3 temas, los mas recurrentes y accionables. Descripcion debe tener 10-15 palabras en espanol. Comentarios:\\n' + sample;\n  try {\n    const data = await this.helpers.httpRequest({\n      method: 'POST',\n      url: GEMINI_URL,\n      headers: { 'Content-Type': 'application/json' },\n      body: {\n        contents: [{ parts: [{ text: prompt }] }],\n        generationConfig: { temperature: 0.3, responseMimeType: 'application/json' }\n      },\n      json: true\n    });\n    const text = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text || '';\n    const parsed = JSON.parse(text);\n    topics = Array.isArray(parsed.temas) ? parsed.temas.slice(0, 3) : [];\n  } catch (e) { debugErr = String((e && e.message) || e); }\n}\n// Topics leidos del nodo 'Gemini Temas IA' (HTTP con credencial, sin key en codigo)\ntry {\n  const gem = $input.first().json || {};\n  const gtext = (gem.candidates && gem.candidates[0] && gem.candidates[0].content && gem.candidates[0].content.parts && gem.candidates[0].content.parts[0] && gem.candidates[0].content.parts[0].text) || '';\n  if (gtext) {\n    const parsedTopics = JSON.parse(gtext);\n    topics = Array.isArray(parsedTopics.temas) ? parsedTopics.temas.slice(0, 3) : [];\n  }\n} catch (e) { debugErr = String((e && e.message) || e); }\n\n// --------- QuickChart 4-week trend ----------\nconst weekAvgValues = weekAvgs.map(w => w.count ? (w.sum / w.count) : 0);\nconst chartConfig = {\n  type: 'line',\n  data: {\n    labels: ['-3 sem', '-2 sem', '-1 sem', 'Esta sem'],\n    datasets: [{\n      label: 'Rating medio',\n      data: [weekAvgValues[3], weekAvgValues[2], weekAvgValues[1], weekAvgValues[0]].map(v => v ? Number(v.toFixed(2)) : null),\n      borderColor: C.cinnamon,\n      backgroundColor: 'rgba(131,106,60,0.12)',\n      borderWidth: 3,\n      pointRadius: 6,\n      pointBackgroundColor: C.sky,\n      pointBorderColor: C.white,\n      pointBorderWidth: 2,\n      tension: 0.35,\n      fill: true\n    }]\n  },\n  options: {\n    plugins: {\n      legend: { display: false },\n      title: { display: true, text: 'Evolucion rating ultimas 4 semanas', font: { family: 'Montserrat', size: 14, weight: '600' }, color: C.cinnamon }\n    },\n    scales: {\n      y: { min: 3.5, max: 5, ticks: { font: { family: 'Roboto', size: 11 }, color: C.muted }, grid: { color: 'rgba(131,106,60,0.08)' } },\n      x: { ticks: { font: { family: 'Roboto', size: 11 }, color: C.muted }, grid: { display: false } }\n    }\n  }\n};\nconst chartUrl = 'https://quickchart.io/chart?c=' + encodeURIComponent(JSON.stringify(chartConfig)) + '&w=640&h=260&bkg=' + encodeURIComponent(C.cream);\n\n// --------- Build HTML ----------\nconst trendArrow = globalDelta > 0.02 ? '📈' : globalDelta < -0.02 ? '📉' : '📊';\nconst subject = trendArrow + ' Informe Semanal Dulce Canela · ' + periodStr + ' · ' + globalNew + ' nuevas (' + fmt(curGlobalWeekAvg, 1) + ' ★)';\n\nconst deltaBadge = (delta) => {\n  if (!delta || Math.abs(delta) < 0.01) return '<span style=\"color:' + C.muted + ';font-size:12px\">→ sin cambios</span>';\n  const up = delta > 0;\n  const color = up ? C.positive : C.danger;\n  const arrow = up ? '▲' : '▼';\n  return '<span style=\"color:' + color + ';font-size:12px;font-weight:bold\">' + arrow + ' ' + (up ? '+' : '') + fmt(delta, 2) + '</span>';\n};\n\nconst locUrl = (locId) => locId ? ('https://business.google.com/n/' + locId + '/reviews') : 'https://business.google.com/';\n\nlet html = '';\n\n// ---- WRAPPER ----\nhtml += '<div style=\"background:' + C.cream + ';padding:24px 0;font-family:' + F_BODY + ';color:' + C.ink + '\">';\nhtml += '<table cellpadding=\"0\" cellspacing=\"0\" border=\"0\" width=\"100%\" style=\"max-width:680px;margin:0 auto;background:' + C.white + ';border-radius:8px;box-shadow:0 8px 24px rgba(26,26,26,0.06)\"><tr><td>';\n\n// ---- HEADER (brand) ----\nhtml += '<div style=\"background:linear-gradient(135deg,' + C.cinnamon + ' 0%,' + C.cinnamonDark + ' 100%);padding:28px 28px 22px;border-radius:8px 8px 0 0\">';\nhtml += '<div style=\"font-family:' + F_HEAD + ';font-weight:600;font-size:11px;letter-spacing:0.22em;text-transform:uppercase;color:' + C.caramel + ';margin-bottom:6px\">INFORME SEMANAL · RESEÑAS</div>';\nhtml += '<img src=\"' + LOGO_URL + '\" alt=\"Dulce Canela\" width=\"200\" style=\"display:block;max-width:200px;height:auto;margin-top:4px\">';\nhtml += '<div style=\"font-family:' + F_BODY + ';font-size:13px;color:' + C.caramelLight + ';margin-top:6px\">' + periodStr + '</div>';\nhtml += '</div>';\n\n// ---- PROACTIVE ALERTS ----\nif (proactiveAlerts.length > 0) {\n  html += '<div style=\"margin:20px 24px 0;padding:14px 16px;background:' + C.dangerBg + ';border-left:4px solid ' + C.danger + ';border-radius:4px\">';\n  html += '<div style=\"font-family:' + F_HEAD + ';font-weight:700;font-size:14px;color:' + C.danger + ';margin-bottom:6px\">🚨 Alerta de rendimiento</div>';\n  for (const a of proactiveAlerts) {\n    html += '<div style=\"font-family:' + F_BODY + ';font-size:13px;color:' + C.ink2 + ';margin-top:4px\"><b>' + esc(a.name) + '</b> cayó ' + fmt(Math.abs(a.delta), 2) + ' puntos esta semana (' + fmt(a.lastWeekAvg, 2) + '★ → ' + fmt(a.thisWeekAvg, 2) + '★)</div>';\n  }\n  html += '</div>';\n}\n\n// ---- PENDING SECTION (built by next node, but placeholder var here) ----\n// NOTA: la seccion de pendientes la inyecta el nodo \"Añadir Pendientes\" al inicio; aqui no la ponemos\n\n// ---- KPIs (4 cards) ----\nhtml += '<div style=\"padding:20px 24px 0\">';\nhtml += '<table cellpadding=\"0\" cellspacing=\"0\" border=\"0\" width=\"100%\" style=\"border-collapse:separate;border-spacing:8px 0\"><tr>';\n\n// KPI 1: Best franchise\nconst bestLabel = bestFranchise ? bestFranchise.name.replace('Dulce Canela | ', '').replace('Dulce canela ', '') : '—';\nconst bestDelta = bestFranchise ? bestFranchise.delta : 0;\nhtml += '<td style=\"width:25%;background:' + C.paper + ';border-radius:6px;padding:14px 10px;text-align:center;vertical-align:top\">';\nhtml += '<div style=\"font-family:' + F_HEAD + ';font-weight:600;font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:' + C.cinnamon + ';margin-bottom:4px\">🏆 Mejor</div>';\nhtml += '<div style=\"font-family:' + F_HEAD + ';font-weight:700;font-size:15px;color:' + C.ink + ';margin-top:6px\">' + esc(bestLabel) + '</div>';\nhtml += '<div style=\"margin-top:4px;font-size:12px\">' + (bestFranchise && bestFranchise.nuevas > 0 ? deltaBadge(bestDelta) : '<span style=\"color:' + C.muted + '\">—</span>') + '</div>';\nhtml += '</td>';\n\n// KPI 2: Worst franchise\nconst worstLabel = worstFranchise && worstFranchise !== bestFranchise ? worstFranchise.name.replace('Dulce Canela | ', '').replace('Dulce canela ', '') : '—';\nconst worstDelta = worstFranchise && worstFranchise !== bestFranchise ? worstFranchise.delta : 0;\nhtml += '<td style=\"width:25%;background:' + C.paper + ';border-radius:6px;padding:14px 10px;text-align:center;vertical-align:top\">';\nhtml += '<div style=\"font-family:' + F_HEAD + ';font-weight:600;font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:' + C.cinnamon + ';margin-bottom:4px\">⚠️ Peor</div>';\nhtml += '<div style=\"font-family:' + F_HEAD + ';font-weight:700;font-size:15px;color:' + C.ink + ';margin-top:6px\">' + esc(worstLabel) + '</div>';\nhtml += '<div style=\"margin-top:4px;font-size:12px\">' + (worstFranchise && worstFranchise !== bestFranchise ? deltaBadge(worstDelta) : '<span style=\"color:' + C.muted + '\">—</span>') + '</div>';\nhtml += '</td>';\n\n// KPI 3: % respondidas\nconst rateColor = respondRatePct >= 95 ? C.positive : respondRatePct >= 80 ? C.warning : C.danger;\nhtml += '<td style=\"width:25%;background:' + C.paper + ';border-radius:6px;padding:14px 10px;text-align:center;vertical-align:top\">';\nhtml += '<div style=\"font-family:' + F_HEAD + ';font-weight:600;font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:' + C.cinnamon + ';margin-bottom:4px\">📩 Respondidas</div>';\nhtml += '<div style=\"font-family:' + F_HEAD + ';font-weight:800;font-size:22px;color:' + rateColor + ';margin-top:4px\">' + respondRatePct + '%</div>';\nhtml += '<div style=\"font-size:11px;color:' + C.muted + ';margin-top:2px\">' + respondedNew + '/' + globalNew + ' nuevas</div>';\nhtml += '</td>';\n\n// KPI 4: Rating medio\nhtml += '<td style=\"width:25%;background:' + C.paper + ';border-radius:6px;padding:14px 10px;text-align:center;vertical-align:top\">';\nhtml += '<div style=\"font-family:' + F_HEAD + ';font-weight:600;font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:' + C.cinnamon + ';margin-bottom:4px\">⭐ Rating</div>';\nhtml += '<div style=\"font-family:' + F_HEAD + ';font-weight:800;font-size:22px;color:' + C.caramel + ';margin-top:4px\">' + fmt(curGlobalWeekAvg, 2) + '</div>';\nhtml += '<div style=\"margin-top:2px;font-size:12px\">' + deltaBadge(globalDelta) + '</div>';\nhtml += '</td>';\n\nhtml += '</tr></table>';\nhtml += '</div>';\n\n// ---- Sentiment bar ----\nif (totalSent > 0) {\n  html += '<div style=\"padding:18px 24px 0\">';\n  html += '<div style=\"font-family:' + F_HEAD + ';font-weight:600;font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:' + C.cinnamon + ';margin-bottom:8px\">Sentimiento · ' + globalNew + ' nuevas</div>';\n  html += '<div style=\"display:block;height:22px;background:' + C.line + ';border-radius:11px;overflow:hidden;font-size:0\">';\n  if (posPct > 0) html += '<div style=\"display:inline-block;width:' + posPct + '%;height:22px;background:' + C.positive + ';vertical-align:top\"></div>';\n  if (neuPct > 0) html += '<div style=\"display:inline-block;width:' + neuPct + '%;height:22px;background:' + C.caramel + ';vertical-align:top\"></div>';\n  if (negPct > 0) html += '<div style=\"display:inline-block;width:' + negPct + '%;height:22px;background:' + C.danger + ';vertical-align:top\"></div>';\n  html += '</div>';\n  html += '<div style=\"margin-top:6px;font-family:' + F_BODY + ';font-size:12px;color:' + C.muted + '\">';\n  html += '<span style=\"color:' + C.positive + ';font-weight:bold\">●</span> Positivas ' + posPct + '%  ';\n  html += '<span style=\"color:' + C.caramel + ';font-weight:bold\">●</span> Neutras ' + neuPct + '%  ';\n  html += '<span style=\"color:' + C.danger + ';font-weight:bold\">●</span> Negativas ' + negPct + '%';\n  html += '</div>';\n  html += '</div>';\n}\n\n// ---- Quote of the week ----\nif (bestReview || worstReview) {\n  html += '<div style=\"padding:22px 24px 0\">';\n  html += '<div style=\"font-family:' + F_HEAD + ';font-weight:600;font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:' + C.cinnamon + ';margin-bottom:10px\">Citas de la semana</div>';\n  html += '<table cellpadding=\"0\" cellspacing=\"0\" border=\"0\" width=\"100%\" style=\"border-collapse:separate;border-spacing:10px 0\"><tr>';\n\n  if (bestReview) {\n    html += '<td style=\"width:50%;background:#ebf8f5;border-left:3px solid ' + C.positive + ';border-radius:4px;padding:14px;vertical-align:top\">';\n    html += '<div style=\"font-family:' + F_HEAD + ';font-weight:700;font-size:12px;color:' + C.positive + ';margin-bottom:8px\">👍 Favorita</div>';\n    html += '<div style=\"font-family:' + F_BODY + ';font-style:italic;font-size:13px;color:' + C.ink2 + ';line-height:1.5\">\"' + esc(truncate(cleanComment(bestReview.comment), 160)) + '\"</div>';\n    html += '<div style=\"margin-top:8px;font-family:' + F_BODY + ';font-size:11px;color:' + C.muted + '\">— ' + esc((bestReview.reviewer && bestReview.reviewer.displayName) || 'Anonimo') + ' · ' + esc(bestReview._franchise) + ' · ' + bestReview._rating + '★</div>';\n    html += '</td>';\n  } else {\n    html += '<td style=\"width:50%\"></td>';\n  }\n\n  if (worstReview) {\n    html += '<td style=\"width:50%;background:' + C.dangerBg + ';border-left:3px solid ' + C.danger + ';border-radius:4px;padding:14px;vertical-align:top\">';\n    html += '<div style=\"font-family:' + F_HEAD + ';font-weight:700;font-size:12px;color:' + C.danger + ';margin-bottom:8px\">👎 Crítica</div>';\n    html += '<div style=\"font-family:' + F_BODY + ';font-style:italic;font-size:13px;color:' + C.ink2 + ';line-height:1.5\">\"' + esc(truncate(cleanComment(worstReview.comment), 160)) + '\"</div>';\n    html += '<div style=\"margin-top:8px;font-family:' + F_BODY + ';font-size:11px;color:' + C.muted + '\">— ' + esc((worstReview.reviewer && worstReview.reviewer.displayName) || 'Anonimo') + ' · ' + esc(worstReview._franchise) + ' · ' + worstReview._rating + '★</div>';\n    html += '</td>';\n  } else {\n    html += '<td style=\"width:50%\"></td>';\n  }\n\n  html += '</tr></table></div>';\n}\n\n// ---- Chart ----\nhtml += '<div style=\"padding:22px 24px 0;text-align:center\">';\nhtml += '<img src=\"' + chartUrl + '\" alt=\"Evolucion rating\" width=\"632\" style=\"max-width:100%;height:auto;border-radius:6px;background:' + C.cream + '\">';\nhtml += '</div>';\n\n// ---- Response time KPI ----\nif (respondMsCount > 0) {\n  const hoursStr = avgResponseH < 1 ? Math.round(avgResponseH * 60) + ' min' : fmt(avgResponseH, 1) + ' h';\n  const timeColor = avgResponseH < 4 ? C.positive : avgResponseH < 24 ? C.warning : C.danger;\n  html += '<div style=\"padding:18px 24px 0\">';\n  html += '<div style=\"padding:12px 16px;background:' + C.skyTint + ';border-radius:4px;font-family:' + F_BODY + ';font-size:13px;color:' + C.ink2 + '\">';\n  html += '⏱️ <b>Tiempo medio de respuesta:</b> <span style=\"color:' + timeColor + ';font-weight:bold\">' + hoursStr + '</span> <span style=\"color:' + C.muted + '\">· objetivo &lt;4h</span>';\n  html += '</div>';\n  html += '</div>';\n}\n\n// ---- Gemini topics ----\nif (topics.length > 0) {\n  html += '<div style=\"padding:22px 24px 0\">';\n  html += '<div style=\"font-family:' + F_HEAD + ';font-weight:600;font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:' + C.cinnamon + ';margin-bottom:10px\">🤖 Análisis de temas (IA)</div>';\n  html += '<div style=\"background:' + C.paper + ';border-radius:6px;padding:14px\">';\n  for (const t of topics) {\n    const sentColor = t.sentimiento === 'positivo' ? C.positive : t.sentimiento === 'negativo' ? C.danger : C.warning;\n    const sentEmoji = t.sentimiento === 'positivo' ? '👍' : t.sentimiento === 'negativo' ? '👎' : '⚖️';\n    html += '<div style=\"padding:8px 0;border-top:1px solid ' + C.line + ';font-family:' + F_BODY + ';font-size:13px\">';\n    html += sentEmoji + ' <b style=\"color:' + C.ink + '\">' + esc(t.tema || '') + '</b> · <span style=\"color:' + sentColor + ';font-weight:bold;text-transform:uppercase;font-size:11px\">' + esc(String(t.sentimiento || '').toUpperCase()) + '</span> · <span style=\"color:' + C.muted + ';font-size:11px\">frec. ' + esc(t.frecuencia || '') + '</span>';\n    html += '<div style=\"color:' + C.ink2 + ';margin-top:4px;font-size:12px;line-height:1.5\">' + esc(t.descripcion || '') + '</div>';\n    html += '</div>';\n  }\n  html += '</div>';\n  html += '</div>';\n} else if (debugErr) {\n  html += '<div style=\"padding:12px 24px 0;color:' + C.muted + ';font-size:11px\">Análisis IA no disponible: ' + esc(debugErr) + '</div>';\n}\n\n// ---- Per-franchise sections ----\nhtml += '<div style=\"padding:22px 24px 0\">';\nhtml += '<div style=\"font-family:' + F_HEAD + ';font-weight:600;font-size:11px;letter-spacing:0.18em;text-transform:uppercase;color:' + C.cinnamon + ';margin-bottom:10px\">Desglose por franquicia</div>';\nfor (const f of franchiseStats) {\n  html += '<div style=\"margin-bottom:18px;padding:16px;background:' + C.cream + ';border:1px solid ' + C.line + ';border-radius:6px\">';\n  html += '<div style=\"display:table;width:100%\"><div style=\"display:table-row\">';\n  html += '<div style=\"display:table-cell;vertical-align:middle\"><a href=\"' + locUrl(f.locationId) + '\" style=\"text-decoration:none;color:' + C.cinnamon + '\"><span style=\"font-family:' + F_HEAD + ';font-weight:700;font-size:16px;color:' + C.cinnamon + '\">📍 ' + esc(f.name) + '</span></a></div>';\n  html += '<div style=\"display:table-cell;vertical-align:middle;text-align:right\"><a href=\"' + locUrl(f.locationId) + '\" style=\"font-family:' + F_HEAD + ';font-size:11px;color:' + C.sky + ';font-weight:600;text-decoration:none;letter-spacing:0.06em;text-transform:uppercase\">Ver en Google →</a></div>';\n  html += '</div></div>';\n\n  html += '<div style=\"margin-top:10px;font-family:' + F_BODY + ';font-size:13px;color:' + C.ink2 + '\">';\n  html += '<b>Rating:</b> ' + fmt(f.totalAvg, 1) + '★  ·  ';\n  html += '<b>Total:</b> ' + f.total + '  ·  ';\n  html += '<b>Nuevas:</b> ' + f.nuevas;\n  if (f.nuevas > 0) {\n    html += ' (media ' + fmt(f.thisWeekAvg, 2) + '★ ' + deltaBadge(f.delta) + ')';\n  }\n  html += '</div>';\n\n  // distribution: only show stars with count>0\n  const distEntries = Object.entries(f.ratingDist).filter(([s, n]) => n > 0).sort((a, b) => Number(b[0]) - Number(a[0]));\n  if (distEntries.length > 0) {\n    const maxC = Math.max(...distEntries.map(([, n]) => n));\n    html += '<div style=\"margin-top:10px\"><div style=\"font-family:' + F_HEAD + ';font-weight:600;font-size:11px;color:' + C.muted + ';margin-bottom:4px\">Distribución esta semana</div>';\n    for (const [s, n] of distEntries) {\n      const pct = Math.round((n / maxC) * 100);\n      const barColor = Number(s) >= 4 ? C.caramel : Number(s) === 3 ? C.warning : C.danger;\n      html += '<div style=\"display:table;width:100%;margin-bottom:3px\"><div style=\"display:table-row\">';\n      html += '<div style=\"display:table-cell;width:40px;font-family:' + F_BODY + ';font-size:12px;color:' + C.ink2 + ';vertical-align:middle\">' + s + ' ★</div>';\n      html += '<div style=\"display:table-cell;vertical-align:middle\"><div style=\"height:10px;background:' + C.line + ';border-radius:5px;overflow:hidden;max-width:260px\"><div style=\"width:' + pct + '%;height:10px;background:' + barColor + '\"></div></div></div>';\n      html += '<div style=\"display:table-cell;width:30px;text-align:right;font-family:' + F_BODY + ';font-size:12px;color:' + C.ink2 + ';vertical-align:middle\">' + n + '</div>';\n      html += '</div></div>';\n    }\n    html += '</div>';\n  }\n\n  // 1-3 star reviews this week - only pendientes highlighted\n  if (f.negatives.length > 0) {\n    const pendientes = f.negatives.filter(r => !r.reviewReply);\n    const respondidas = f.negatives.filter(r => r.reviewReply);\n    html += '<div style=\"margin-top:12px;padding:10px;background:' + C.white + ';border-radius:4px\">';\n    html += '<div style=\"font-family:' + F_HEAD + ';font-weight:700;font-size:12px;color:' + C.cinnamon + ';margin-bottom:6px\">Reseñas 1-3★ esta semana (' + f.negatives.length + ')</div>';\n    for (const r of pendientes) {\n      const author = (r.reviewer && r.reviewer.displayName) || 'Anonimo';\n      const comment = cleanComment(r.comment) || '(sin comentario)';\n      html += '<div style=\"padding:8px;background:' + C.dangerBg + ';border-left:3px solid ' + C.danger + ';border-radius:3px;margin-bottom:6px;font-family:' + F_BODY + ';font-size:12px\">';\n      html += '<b style=\"color:' + C.ink + '\">' + esc(author) + '</b> (' + r._rating + '★) <span style=\"color:' + C.danger + ';font-weight:bold;font-size:11px\">● pendiente</span>';\n      html += '<div style=\"color:' + C.ink2 + ';margin-top:3px\">' + esc(truncate(comment, 200)) + '</div>';\n      html += '</div>';\n    }\n    for (const r of respondidas) {\n      const author = (r.reviewer && r.reviewer.displayName) || 'Anonimo';\n      const comment = cleanComment(r.comment) || '(sin comentario)';\n      html += '<div style=\"padding:8px;border-left:3px solid ' + C.positive + ';border-radius:3px;margin-bottom:6px;font-family:' + F_BODY + ';font-size:12px\">';\n      html += '<b style=\"color:' + C.ink + '\">' + esc(author) + '</b> (' + r._rating + '★) <span style=\"color:' + C.positive + ';font-size:11px\">✓ respondida</span>';\n      html += '<div style=\"color:' + C.ink2 + ';margin-top:3px\">' + esc(truncate(comment, 200)) + '</div>';\n      html += '</div>';\n    }\n    html += '</div>';\n  }\n\n  html += '</div>';\n}\nhtml += '</div>';\n\n// ---- CTA ----\nhtml += '<div style=\"padding:26px 24px;text-align:center\">';\nhtml += '<a href=\"https://business.google.com/\" style=\"display:inline-block;font-family:' + F_HEAD + ';font-weight:700;font-size:14px;letter-spacing:0.06em;text-transform:uppercase;padding:14px 28px;background:' + C.sky + ';color:' + C.white + ';text-decoration:none;border-radius:100px;box-shadow:0 6px 18px rgba(0,175,239,0.28)\">Gestionar reseñas en Google Business →</a>';\nhtml += '</div>';\n\n// ---- Footer ----\nhtml += '<div style=\"padding:20px 24px;background:' + C.paper + ';border-radius:0 0 8px 8px;text-align:center;font-family:' + F_BODY + ';font-size:11px;color:' + C.muted + ';line-height:1.6\">';\nhtml += 'Horneados cada día para ti con amor 🤎<br>';\nhtml += '<span style=\"color:' + C.cinnamon + ';font-weight:600\">Dulce Canela · Reseñas Auto</span><br>';\nhtml += 'Informe generado · ' + fmtDate(now) + ' a las ' + pad(now.getHours()) + ':' + pad(now.getMinutes());\nhtml += '</div>';\n\nhtml += '</td></tr></table>';\nhtml += '</div>';\n\nreturn [{ json: { subject, reportHtml: html } }];\n"
+      }
+    },
+    {
+      "id": "6d42424a-bca7-4801-beb0-64d3d281b764",
+      "name": "Enviar Email Analytics",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        -1696,
+        608
+      ],
+      "parameters": {
+        "fromEmail": "correo@ejemplo.com",
+        "toEmail": "correo@ejemplo.com",
+        "subject": "={{ $json.subject }}",
+        "html": "={{ $json.reportHtml }}",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "629483cb-e0c7-489b-be14-aa84af886dbf",
+      "name": "Publicar Respuesta Positiva en Google",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 30000,
+      "onError": "continueRegularOutput",
+      "position": [
+        -736,
+        80
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ 'https://mybusiness.googleapis.com/v4/' + $json.reviewFullName + '/reply' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleBusinessProfileOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({comment: $json.aiResponse}) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "ca6da7de-1fcf-43e5-becc-5b063ae8bde6",
+      "name": "Procesar Aprobación",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1632,
+        864
+      ],
+      "parameters": {
+        "jsCode": "// Maneja callback_query y mensajes de texto (para respuesta manual tras Rechazar/Escribir yo)\nconst inputJson = $('Telegram - Callback Aprobación').first().json;\nconst cbq = inputJson.callback_query;\nconst sd = $getWorkflowStaticData('global');\nif (!sd.pendingManualReply) sd.pendingManualReply = {};\nif (!sd.pendingMessages) sd.pendingMessages = [];\n\n// CASO 1: Mensaje de texto normal (no callback) -> respuesta manual del usuario\nif (!cbq) {\n  const m2 = inputJson.message || {};\n  const cId = m2.chat && m2.chat.id;\n  const txt = m2.text || '';\n  if (!cId || !txt || txt.startsWith('/')) return [];\n  const pending = sd.pendingManualReply[cId];\n  if (!pending) return [];\n  if (Date.now() - pending.ts > 3600000) { delete sd.pendingManualReply[cId]; return []; }\n  delete sd.pendingManualReply[cId];\n  // Cleanup pending message (manual_reply es terminal)\n  sd.pendingMessages = sd.pendingMessages.filter(p => !(p.chatId === cId && p.messageId === pending.messageId));\n  return [{ json: {\n    action: 'manual_reply',\n    isApproved: true,\n    isWriteRequest: false,\n    isDiscard: false,\n    chatId: cId,\n    messageId: pending.messageId,\n    reviewFullName: pending.reviewFullName,\n    reviewerName: pending.reviewerName,\n    rating: pending.rating,\n    comment: pending.comment,\n    franchiseName: pending.franchiseName,\n    aiResponse: txt\n  }}];\n}\n\n// CASO 2: Callback de botón\nconst data = cbq.data || '';\nconst msg = cbq.message || {};\nconst chatId = (msg.chat && msg.chat.id) || (cbq.from && cbq.from.id);\nconst messageId = msg.message_id;\nconst text = msg.text || '';\n\nconst m = text.match(/🔒(.+?)(?:\\n|$)/);\nconst reviewFullName = m ? m[1].trim().replace(/\\\\_/g, '_') : '';\n\nconst reviewerMatch = text.match(/Cliente:[ \\t]*([^\\n]*)/);\nconst ratingMatch = text.match(/Valoraci[oó]n:[ \\t]*(\\d+)/);\nconst commentMatch = text.match(/Rese[nñ]a:[ \\t]*([^\\n]*)/);\nconst franchiseMatch = text.match(/Franquicia:[ \\t]*([^\\n]*)/);\nconst aiResponseMatch = text.match(/Borrador de respuesta[^\\n]*\\n([\\s\\S]*?)\\n\\n(?:Responde con|Respuesta alternativa)/);\n\nconst allowed = ['approve', 'reject', 'regenerate', 'write', 'discard'];\nconst action = allowed.includes(data) ? data : 'unknown';\n\nconst reviewerName = reviewerMatch ? reviewerMatch[1].trim() : '';\nconst rating = ratingMatch ? parseInt(ratingMatch[1], 10) : null;\nconst comment = commentMatch ? commentMatch[1].trim() : '';\nconst franchiseName = franchiseMatch ? franchiseMatch[1].trim() : '';\nconst aiResponse = aiResponseMatch ? aiResponseMatch[1].trim() : '';\n\n// Guardar/actualizar pending preservando datos previos si los nuevos son vacíos\nif (action === 'reject' || action === 'write') {\n  const existing = sd.pendingManualReply[chatId] || {};\n  sd.pendingManualReply[chatId] = {\n    reviewFullName: reviewFullName || existing.reviewFullName || '',\n    franchiseName: franchiseName || existing.franchiseName || '',\n    reviewerName: reviewerName || existing.reviewerName || '',\n    rating: rating !== null ? rating : (existing.rating ?? null),\n    comment: comment || existing.comment || '',\n    messageId,\n    ts: Date.now()\n  };\n} else if (action === 'approve' || action === 'discard') {\n  delete sd.pendingManualReply[chatId];\n  // Cleanup pending message (terminal actions)\n  sd.pendingMessages = sd.pendingMessages.filter(p => !(p.chatId === chatId && p.messageId === messageId));\n}\n\n// Para 'write': devolver datos del pending (porque el texto del mensaje rechazado está vacío)\nconst pending = sd.pendingManualReply[chatId] || {};\nconst outReviewFullName = action === 'write' ? (pending.reviewFullName || reviewFullName) : reviewFullName;\nconst outFranchiseName = action === 'write' ? (pending.franchiseName || franchiseName) : franchiseName;\nconst outReviewerName = action === 'write' ? (pending.reviewerName || reviewerName) : reviewerName;\nconst outRating = action === 'write' ? (pending.rating !== undefined && pending.rating !== null ? pending.rating : rating) : rating;\nconst outComment = action === 'write' ? (pending.comment || comment) : comment;\n\nreturn [{ json: {\n  action,\n  isApproved: action === 'approve',\n  isWriteRequest: action === 'write',\n  isDiscard: action === 'discard',\n  chatId, messageId,\n  reviewFullName: outReviewFullName,\n  reviewerName: outReviewerName,\n  rating: outRating,\n  comment: outComment,\n  franchiseName: outFranchiseName,\n  aiResponse\n}}];"
+      }
+    },
+    {
+      "id": "1defb8ec-450f-4ed9-bd54-59c2e59a74cd",
+      "name": "¿Aprobado?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -1408,
+        832
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "cond1",
+              "leftValue": "={{ $json.isApproved }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1020b1c-e505-4272-b24e-88cf27c152c4",
+      "name": "Responder Reseña Negativa",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 30000,
+      "onError": "continueRegularOutput",
+      "position": [
+        -960,
+        688
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ 'https://mybusiness.googleapis.com/v4/' + $('Procesar Aprobación').item.json.reviewFullName + '/reply' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleBusinessProfileOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({comment: $('Procesar Aprobación').item.json.aiResponse}) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "7b04a5e2-446c-4cce-bb74-bbfe086b0e59",
+      "name": "Confirmar Aprobación",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        -400,
+        688
+      ],
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $json.callbackQueryId }}",
+        "additionalFields": {
+          "text": "={{ $json.error ? '❌ Error al publicar' : '✅ Publicado en Google' }}"
+        }
+      }
+    },
+    {
+      "id": "c0850afb-18aa-4912-9035-d73d59feb334",
+      "name": "Get Reseñas Google",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "position": [
+        -2176,
+        208
+      ],
+      "parameters": {
+        "url": "=https://mybusiness.googleapis.com/v4/accounts/{{  $json.accountId  }}/locations/{{  $json.locationId  }}/reviews",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleBusinessProfileOAuth2Api",
+        "options": {
+          "pagination": {}
+        }
+      }
+    },
+    {
+      "id": "11baba30-e94f-40a0-9700-d300254d754a",
+      "name": "Filtrar Reseñas Nuevas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1936,
+        208
+      ],
+      "parameters": {
+        "jsCode": "// Filtra resenas de la Google Business Profile API v4\n// - Descarta items con error\n// - Descarta resenas ya respondidas (tienen reviewReply)\n// - Descarta resenas creadas hace mas de HOURS_BACK (evita re-procesar historial)\n// - Dedup: no reenvia el mismo reviewId a Telegram si fue enviado hace menos de DEDUP_HOURS\n// - Alinea franquicia por locationId extraido de review.name (pagination-safe)\nfunction detectReplyLang(text) {\n  const t = (text || \"\").toLowerCase().trim();\n  if (!t) return \"Spanish\";\n  const score = { en: 0, es: 0, fr: 0, de: 0, it: 0, pt: 0 };\n  const words = t.match(/\\b[a-zÀ-ſ]+\\b/g) || [];\n  const dicts = {\n    en: [\"the\",\"and\",\"are\",\"was\",\"were\",\"is\",\"not\",\"you\",\"your\",\"our\",\"we\",\"my\",\"very\",\"but\",\"so\",\"too\",\"much\",\"really\",\"taste\",\"rolls\",\"service\",\"wait\",\"place\",\"would\",\"have\"],\n    es: [\"el\",\"la\",\"los\",\"las\",\"de\",\"que\",\"y\",\"pero\",\"muy\",\"mi\",\"tu\",\"su\",\"un\",\"una\",\"con\",\"para\",\"por\",\"si\",\"no\",\"mas\",\"cada\",\"este\",\"esta\",\"ser\",\"son\",\"estan\",\"estaba\",\"era\",\"bueno\",\"malo\",\"rollo\",\"bien\",\"mal\",\"sabor\",\"servicio\"],\n    fr: [\"le\",\"la\",\"les\",\"de\",\"et\",\"est\",\"un\",\"une\",\"mais\",\"tres\",\"pour\",\"avec\",\"sur\",\"dans\",\"bon\",\"bonne\",\"mauvais\",\"service\",\"trop\",\"pas\",\"dommage\",\"vraiment\",\"sont\",\"etaient\"],\n    de: [\"der\",\"die\",\"das\",\"und\",\"ist\",\"war\",\"waren\",\"ein\",\"eine\",\"nicht\",\"sehr\",\"mit\",\"auf\",\"fur\",\"leider\",\"schade\",\"aber\",\"gut\",\"schlecht\",\"brotchen\",\"zimtschnecken\"],\n    it: [\"il\",\"la\",\"di\",\"un\",\"una\",\"ma\",\"molto\",\"erano\",\"servizio\",\"roll\",\"rolls\",\"ciao\",\"grazie\",\"bene\",\"male\"],\n    pt: [\"o\",\"a\",\"os\",\"as\",\"de\",\"e\",\"nao\",\"muito\",\"era\",\"eram\",\"um\",\"uma\",\"mas\",\"com\",\"bom\",\"ruim\",\"obrigado\"]\n  };\n  for (const w of words) {\n    for (const L in dicts) if (dicts[L].includes(w)) score[L]++;\n  }\n  const names = { en:\"English\", es:\"Spanish\", fr:\"French\", de:\"German\", it:\"Italian\", pt:\"Portuguese\" };\n  let best = \"es\", bestScore = 0;\n  for (const L in score) if (score[L] > bestScore) { best = L; bestScore = score[L]; }\n  return bestScore === 0 ? \"Spanish\" : names[best];\n}\nfunction stripTranslation(s) { if (!s) return \"\"; const markers = [\"(Translated by Google)\", \"\\n\\n(Original)\"]; let out = String(s); for (const m of markers) { const i = out.indexOf(m); if (i >= 0) out = out.substring(0, i); } return out.trim(); }\n// 336h = 14 dias. Antes eran 72h, y eso abria un agujero: si algo fallaba el dia que\n// entraba la resena (API caida, limite de Claude), a las 72h quedaba descartada PARA SIEMPRE\n// aunque siguiera sin responder en Google. Paso el 18-20 sep con 13 resenas.\n// Reprocesar no duplica nada: mas abajo se salta cualquier resena que ya tenga reviewReply.\nconst HOURS_BACK = 336;\nconst DEDUP_HOURS = 24;\n// Prefill one-time: reviewIds que ya se enviaron pero fallaron en Google API (evita spam)\nconst PREFILL_SENT = [\n  \"{{REVIEW_ID}}\"\n];\nconst nowMs = Date.now();\nconst cutoffMs = nowMs - HOURS_BACK * 60 * 60 * 1000;\nconst dedupCutoffMs = nowMs - DEDUP_HOURS * 60 * 60 * 1000;\nconst staticData = $getWorkflowStaticData(\"global\");\nif (!staticData.sentToTelegram) staticData.sentToTelegram = {};\n// PENDIENTES DE APROBACION: una resena negativa ya enviada a Telegram NO se reenvia\n// mientras siga esperando decision. Sin esto el cron horario la remandaba cada hora.\nif (!staticData.pendingApproval) staticData.pendingApproval = {};\nconst PENDING_HOURS = 72;\nconst pendingCutoffMs = nowMs - PENDING_HOURS * 60 * 60 * 1000;\nfor (const k of Object.keys(staticData.pendingApproval)) {\n  const p = staticData.pendingApproval[k];\n  if (!p || !(p.ts > pendingCutoffMs)) delete staticData.pendingApproval[k];\n}\n// FORCE_REPROCESS: reseñas atascadas (fallo aguas abajo dejó dedup activo). Bypass cutoff + dedup.\nconst FORCE_REPROCESS = new Set([\n  // Vacia a proposito. Aqui solo se meten reviewIds que haya que reprocesar a mano\n  // (saltan la ventana de 72h Y el dedup, asi que se reenvian CADA HORA hasta publicarse).\n  // Retiradas ya respondidas: Natalia 2* (Centro Malaga, abril) y A.Gabriela Romero 5* (Panama, 1-sep).\n]);\nfor (const id of FORCE_REPROCESS) { delete staticData.sentToTelegram[id]; delete staticData.pendingApproval[id]; }\nfor (const id of PREFILL_SENT) {\n  if (!staticData.sentToTelegram[id]) staticData.sentToTelegram[id] = nowMs;\n}\nconst expiryMs = nowMs - 7 * 24 * 60 * 60 * 1000;\nfor (const k of Object.keys(staticData.sentToTelegram)) {\n  if (staticData.sentToTelegram[k] < expiryMs) delete staticData.sentToTelegram[k];\n}\nconst items = $input.all();\nconst franquicias = $(\"Lista Franquicias\").all();\nconst byLocationId = {};\nfor (const f of franquicias) {\n  const j = (f && f.json) ? f.json : {};\n  if (j.locationId != null) byLocationId[String(j.locationId)] = j;\n  // Memoria de cliente y tono por local para la rama \"Regenerar\" (arranca desde Telegram y no lee la lista)\n  if (j.locationId) { if (!staticData.localesInfo) staticData.localesInfo = {}; staticData.localesInfo[String(j.locationId)] = { cliente: j.cliente || '', tono: j.tono || '' }; }\n}\nconst ratingMap = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };\nconst results = [];\nfor (let i = 0; i < items.length; i++) {\n  const item = items[i];\n  if (item.json && item.json.error) continue;\n  const reviews = (item.json && item.json.reviews) || [];\n  for (const review of reviews) {\n    if (review.reviewReply) continue;\n    const reviewId = review.reviewId || \"\";\n    const isForced = FORCE_REPROCESS.has(reviewId);\n    const createTs = Date.parse(review.createTime || \"\");\n    if (!isForced) {\n      if (!Number.isFinite(createTs) || createTs < cutoffMs) continue;\n      const lastSent = staticData.sentToTelegram[reviewId];\n      if (lastSent && lastSent > dedupCutoffMs) continue;\n      const pend = staticData.pendingApproval[reviewId];\n      if (pend && pend.ts > pendingCutoffMs) continue;\n    }\n    const parts = (review.name || \"\").split(\"/\");\n    const locFromReview = parts.length >= 4 ? parts[3] : \"\";\n    let franq = byLocationId[locFromReview];\n    if (!franq) {\n      const fb = franquicias[i] ? franquicias[i].json : null;\n      franq = fb || {};\n    }\n    const franchiseName = franq.name || \"Desconocido\";\n    const locationId = franq.locationId || locFromReview || \"\";\n    // Dedup-mark se hace en \"Guardar Aprendizaje\" tras publicación exitosa (evita atascos por fallos aguas abajo)\n    // Datos del local (pestana Locales)\n    results.push({ json: {\n      cliente: franq.cliente || '',\n      tono: franq.tono || '',\n      avisoChat: String(franq.aviso_telegram_chat || ''),\n      autoPublicar: String(franq.auto_publicar_4_5 || 'SI').toUpperCase(),\n      franchiseName: franchiseName,\n      locationId: locationId,\n      reviewId: reviewId,\n      reviewFullName: review.name || \"\",\n      authorName: (review.reviewer && review.reviewer.displayName) || \"Anonimo\",\n      rating: ratingMap[review.starRating] || 0,\n      comment: stripTranslation(review.comment),\n          replyLang: detectReplyLang(stripTranslation(review.comment)),\n      createTime: review.createTime || \"\",\n      updateTime: review.updateTime || \"\"\n    }});\n  }\n}\n// SORT: positivas primero (4-5*), negativas al final (1-3*) - asi en Telegram las negativas quedan arriba\nresults.sort((a, b) => {\n  const aPos = (a.json && a.json.rating >= 4) ? 0 : 1;\n  const bPos = (b.json && b.json.rating >= 4) ? 0 : 1;\n  return aPos - bPos;\n});\nif (results.length === 0) results.push({ json: { noNewReviews: true } });\nreturn results;"
+      }
+    },
+    {
+      "id": "752428dd-b05f-4031-8a1c-6155b3ad6695",
+      "name": "Get reviews Analytics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 30000,
+      "position": [
+        -2176,
+        608
+      ],
+      "parameters": {
+        "url": "=https://mybusiness.googleapis.com/v4/accounts/{{  $json.accountId  }}/locations/{{  $json.locationId  }}/reviews",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleBusinessProfileOAuth2Api",
+        "options": {}
+      }
+    },
+    {
+      "id": "81d94d3f-19d8-435c-948b-199bc747b49f",
+      "name": "Edit Mensaje Aprobado",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        -1200,
+        816
+      ],
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $json.chatId }}",
+        "messageId": "={{ $json.messageId }}",
+        "replyMarkup": "inlineKeyboard",
+        "text": "=✅ *APROBADO*\n\n_Publicando respuesta en Google..._",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ Aprobado",
+                    "additionalFields": {
+                      "callback_data": "done"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      }
+    },
+    {
+      "id": "54497a0c-8673-480e-b17d-91e6df222685",
+      "name": "Edit Rechazado",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        -880,
+        864
+      ],
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $json.chatId }}",
+        "messageId": "={{ $json.messageId }}",
+        "replyMarkup": "inlineKeyboard",
+        "text": "=❌ *RECHAZADO*\n\n_¿Qué quieres hacer?_",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "❌ Rechazado",
+                    "additionalFields": {
+                      "callback_data": "done"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "🔄 Regenerar IA",
+                    "additionalFields": {
+                      "callback_data": "regenerate"
+                    }
+                  },
+                  {
+                    "text": "✏️ Escribir yo",
+                    "additionalFields": {
+                      "callback_data": "write"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      }
+    },
+    {
+      "id": "458e3c62-294f-425c-8e40-356ed8b531c8",
+      "name": "¿Regenerar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -1120,
+        1024
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "8a417dd5-cfee-4058-b41d-69cd4ccb1388",
+              "leftValue": "={{ $('Procesar Aprobación').item.json.action }}",
+              "rightValue": "regenerate",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6e1f883f-9380-465f-a50f-39aac989656e",
+      "name": "Extract Datos Reseña",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -960,
+        1152
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Lee datos ya extraídos por Procesar Aprobación\nconst p = $('Procesar Aprobación').item.json || {};\n// Cliente y tono del local: los guarda \"Filtrar Reseñas Nuevas\" en staticData por locationId\nconst _loc = (String(p.reviewFullName || '').split('/')[3]) || '';\nconst _info = (($getWorkflowStaticData('global').localesInfo) || {})[_loc] || {};\nitem.json = {\n  ...item.json,\n  chatId: p.chatId,\n  messageId: p.messageId,\n  reviewFullName: p.reviewFullName,\n  franchiseName: p.franchiseName || '',\n  rating: p.rating || 0,\n  authorName: p.reviewerName || '',\n  comment: p.comment || '',\n  replyLang: 'Spanish',\n  cliente: _info.cliente || '',\n  tono: _info.tono || ''\n};\nreturn item;"
+      }
+    },
+    {
+      "id": "518f907d-4bcb-4c7d-83c5-e0148b2ce250",
+      "name": "Gemini - Regenerar",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": false,
+      "maxTries": 1,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "position": [
+        -720,
+        1152
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "authentication": "genericCredentialType",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ role: 'user', parts: [{ text: \"You are the community manager of \" + ($json.cliente || \"the business\") + \" (location: \" + $json.franchiseName + \"). BRAND RULES (follow strictly): \" + ($json.tono || \"Be warm, professional and concise.\") + \" Do NOT invent contact details and never output placeholders such as 'email address or phone number' or any text in brackets; if you invite the customer to get in touch, say it generically. Regenerate a DIFFERENT 2-3 sentence reply to this \" + $json.rating + \"-star review, varying the wording. Reply ONLY in \" + $json.replyLang + \" — do NOT use any other language. Customer: \" + ($json.authorName || \"Cliente\") + \". Comment: \" + ($json.comment || \"(no comment)\") + \". Reply in \" + $json.replyLang + \":\" }] }] }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 10000
+            }
+          },
+          "timeout": 90000
+        },
+        "genericAuthType": "httpQueryAuth"
+      }
+    },
+    {
+      "id": "f29bf6c1-34c2-45e4-b382-ffa0a18150e0",
+      "name": "Preparar Respuesta Regenerada",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -480,
+        1152
+      ],
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst results = [];\n\nfor (let i = 0; i < items.length; i++) {\n    const gemini = items[i].json;\n    let aiText = '';\n\n    // Intentar extraer respuesta de Gemini\n    try {\n          // Acepta la respuesta de Gemini (candidates) y, por si se vuelve a Claude, la de Claude (content)\n          aiText = (gemini.candidates && gemini.candidates[0] && gemini.candidates[0].content && Array.isArray(gemini.candidates[0].content.parts))\n            ? gemini.candidates[0].content.parts.filter(p => !p.thought).map(p => p.text || '').join('').trim()\n            : gemini.content[0].text;\n    } catch(e) {\n          // Si Gemini fallo (429, error, etc), saltar este item\n          continue;\n    }\n\n    // Si no hay texto, saltar\n    if (!aiText || aiText.trim() === '') {\n          continue;\n    }\n\n    // FIX: usar itemMatching con pairedItem en vez de .all()[i]\n    // .all()[i] pareaba por índice global y mezclaba reseñas cuando entraban\n    // varias en una misma ejecución (bug de pareo cruzado).\n    let review = {};\n    try {\n          const matched = $('¿4-5 Estrellas?').itemMatching(i);\n          if (matched && matched.json) review = matched.json;\n    } catch(e) {\n          review = {};\n    }\n\n    results.push({\n          json: {\n                  franchiseName: String(review.franchiseName || ''),\n                  authorName: String(review.authorName || ''),\n                  rating: Number(review.rating || 0),\n                  comment: String(review.comment || ''),\n                  reviewId: String(review.reviewId || ''),\n                  locationId: String(review.locationId || ''),\n                  reviewFullName: String(review.reviewFullName || ''),\n                  aiResponse: String(aiText),\n                  type: 'negativa'\n          }\n    });\n}\n\nif (results.length === 0) {\n    results.push({ json: { noValidResponses: true } });\n}\n\nreturn results;"
+      }
+    },
+    {
+      "id": "0957958d-4177-4e4e-9fde-e80122d15d30",
+      "name": "Edit Pedir Aprobación Regenerado",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        -240,
+        1152
+      ],
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Procesar Aprobación').item.json.chatId }}",
+        "messageId": "={{ $('Procesar Aprobación').item.json.messageId }}",
+        "replyMarkup": "inlineKeyboard",
+        "text": "=🔄 *Respuesta Regenerada - Requiere Aprobación*\n\n🏢 *Franquicia:* {{ $('Extract Datos Reseña').item.json.franchiseName }}\n⭐ *Valoración:* {{ $('Extract Datos Reseña').item.json.rating }} estrellas\n👤 *Cliente:* {{ $('Extract Datos Reseña').item.json.authorName }}\n💬 *Reseña:* {{ $('Extract Datos Reseña').item.json.comment || 'Sin comentario' }}\n\n📝 *Borrador de respuesta (regenerado):*\n{{ $json.aiResponse }}\n\n_Respuesta alternativa — aprueba, vuelve a regenerar o rechaza_\n🔒{{ $('Extract Datos Reseña').item.json.reviewFullName.replace(/_/g, '\\\\_') }}",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ Aprobar",
+                    "additionalFields": {
+                      "callback_data": "approve"
+                    }
+                  },
+                  {
+                    "text": "🔄 Regenerar",
+                    "additionalFields": {
+                      "callback_data": "regenerate"
+                    }
+                  },
+                  {
+                    "text": "❌ Rechazar",
+                    "additionalFields": {
+                      "callback_data": "reject"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "🗑️ Descartar",
+                    "additionalFields": {
+                      "callback_data": "discard"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      }
+    },
+    {
+      "id": "1869c3f6-076d-4896-8f5f-5a35c694e6e4",
+      "name": "Confirmar Regenerar",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        0,
+        1152
+      ],
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Telegram - Callback Aprobación').item.json.callback_query.id }}",
+        "additionalFields": {
+          "text": "🔄 Respuesta regenerada"
+        }
+      }
+    },
+    {
+      "id": "b47f1a22-6e22-4e11-9f41-2a1a0e889aa1",
+      "name": "Resultado Google Negativa",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        -720,
+        688
+      ],
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Procesar Aprobación').item.json.chatId }}",
+        "messageId": "={{ $('Procesar Aprobación').item.json.messageId }}",
+        "text": "={{ $json.error ? ('❌ *ERROR al publicar en Google*\\n\\n' + (($json.error && $json.error.message) || 'Error desconocido') + '\\n\\n📍 Franquicia: ' + $('Procesar Aprobación').item.json.franchiseName + '\\n👤 Cliente: ' + $('Procesar Aprobación').item.json.reviewerName + '\\n⭐ Valoración: ' + $('Procesar Aprobación').item.json.rating + ' estrellas\\n\\n_Revisa manualmente en Google Business Profile_') : ('✅ *Respuesta publicada en Google*\\n\\n📍 *Franquicia:* ' + $('Procesar Aprobación').item.json.franchiseName + '\\n👤 *Cliente:* ' + $('Procesar Aprobación').item.json.reviewerName + '\\n⭐ *Valoración:* ' + $('Procesar Aprobación').item.json.rating + ' estrellas\\n\\n_Respuesta publicada automáticamente_') }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      }
+    },
+    {
+      "id": "c82f1d99-8e13-4c7b-a9d3-7b6f9e5a4c21",
+      "name": "Añadir Pendientes",
+      "disabled": false,
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1552,
+        608
+      ],
+      "parameters": {
+        "jsCode": "// Añade seccion Reseñas pendientes de revisión manual al inicio del reporte\nconst items = $input.all();\nconst payload = (items[0] && items[0].json) || {};\nlet html = payload.reportHtml || '';\nconst subject = payload.subject || 'Informe Semanal';\n\n// Fuente de reseñas: el nodo Get reviews Analytics\nconst reviewsData = $('Get reviews Analytics').all();\nconst franquicias = $('Lista Franquicias Analytics').all();\nconst byLocationId = {};\nfor (const f of franquicias) {\n  const j = (f && f.json) ? f.json : {};\n  if (j.locationId != null) byLocationId[String(j.locationId)] = j;\n}\n\nconst ratingMap = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };\nconst now = Date.now();\nconst threshold = now - 72 * 60 * 60 * 1000;\n\nconst pending = [];\nfor (let i = 0; i < reviewsData.length; i++) {\n  const item = reviewsData[i];\n  const reviews = (item.json && item.json.reviews) || [];\n  for (const r of reviews) {\n    if (r.reviewReply) continue;\n    const createTs = Date.parse(r.createTime || '');\n    if (!Number.isFinite(createTs) || createTs > threshold) continue;\n    const parts = (r.name || '').split('/');\n    const locFromReview = parts.length >= 4 ? parts[3] : '';\n    const franq = byLocationId[locFromReview] || (franquicias[i] && franquicias[i].json) || {};\n    pending.push({\n      franchiseName: franq.name || 'Desconocido',\n      reviewerName: (r.reviewer && r.reviewer.displayName) || 'Anonimo',\n      rating: ratingMap[r.starRating] || 0,\n      comment: r.comment || '',\n      createTime: r.createTime || '',\n      ageDays: Math.floor((now - createTs) / (24 * 60 * 60 * 1000))\n    });\n  }\n}\n\nif (pending.length === 0) {\n  return [{ json: { subject, reportHtml: html } }];\n}\n\npending.sort((a, b) => new Date(a.createTime) - new Date(b.createTime));\n\nlet p = '<div style=\"margin:16px 20px;padding:14px;background:#fff3cd;border-left:4px solid #f0ad4e;border-radius:4px;font-family:Arial,sans-serif\">';\np += '<div style=\"font-weight:bold;color:#856404;font-size:14px;margin-bottom:10px\">⚠️ Reseñas pendientes de revisión manual (' + pending.length + ')</div>';\np += '<div style=\"font-size:12px;color:#856404;margin-bottom:10px\">Google rechazó la respuesta o llevan más de 72h sin contestar. Revísalas directamente en Google Business Profile.</div>';\np += '<table cellpadding=\"6\" cellspacing=\"0\" style=\"width:100%;border-collapse:collapse;font-size:12px\">';\np += '<tr style=\"background:#ffe8a1;color:#856404;font-weight:bold\"><td>Franquicia</td><td>Cliente</td><td>★</td><td>Días</td><td>Comentario</td></tr>';\nfor (const it of pending) {\n  const comment = it.comment ? (it.comment.length > 120 ? it.comment.substring(0, 120) + '…' : it.comment) : '<i style=\"color:#aaa\">(sin comentario)</i>';\n  p += '<tr style=\"border-top:1px solid #ffe8a1\">';\n  p += '<td style=\"color:#333\">' + it.franchiseName + '</td>';\n  p += '<td style=\"color:#333\">' + it.reviewerName + '</td>';\n  p += '<td style=\"text-align:center\"><b>' + it.rating + '★</b></td>';\n  p += '<td style=\"text-align:center;color:#c0392b\"><b>' + it.ageDays + 'd</b></td>';\n  p += '<td style=\"color:#555\">' + comment + '</td>';\n  p += '</tr>';\n}\np += '</table>';\np += '</div>';\n\nhtml = p + html;\nreturn [{ json: { subject, reportHtml: html } }];"
+      }
+    },
+    {
+      "id": "85f2dffd-0bd1-4f6c-90dd-92f54f9d2d5c",
+      "name": "Cargar Ejemplos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1600,
+        208
+      ],
+      "parameters": {
+        "jsCode": "// Carga ejemplos previos del aprendizaje y los inyecta en cada item.\n// Formato esperado de cada ejemplo: { type: \"positive\"|\"negative\", comment, reply, lang, ts }\nconst sd = $getWorkflowStaticData(\"global\");\nconst all = sd.learningExamples || [];\nconst out = [];\nfor (const item of $input.all()) {\n  // Solo ejemplos del mismo cliente, para que la IA no copie el estilo de otro negocio.\n  // Los ejemplos antiguos (sin cliente) son todos de Dulce Canela.\n  const cliente = item.json.cliente || 'Dulce Canela';\n  const ejemplosDelCliente = all.filter(e => (e.cliente || 'Dulce Canela') === cliente);\n  const isPos = (Number(item.json.rating) || 0) >= 4;\n  const wantType = isPos ? \"positive\" : \"negative\";\n  // Selecciona los ultimos 5 ejemplos del mismo tipo (priorizando idioma)\n  const sameLangSameType = ejemplosDelCliente.filter(e => e.type === wantType && e.lang === item.json.replyLang);\n  const sameType = ejemplosDelCliente.filter(e => e.type === wantType);\n  let pool = sameLangSameType.length >= 3 ? sameLangSameType : sameType;\n  const examples = pool.slice(-5);\n  out.push({ json: { ...item.json, examples } });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "ae03bdd0-40a1-48f9-8fea-b5ebadf3fa3d",
+      "name": "Guardar Rechazo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "onError": "continueRegularOutput",
+      "position": [
+        -1264,
+        976
+      ],
+      "parameters": {
+        "jsCode": "// Captura respuestas rechazadas/regeneradas en staticData.\nconst sd = $getWorkflowStaticData(\"global\");\nconst rejs = sd.learningRejections || [];\nfor (const item of $input.all()) {\n  const j = item.json || {};\n  if (!j.aiResponse || !j.comment) continue;\n  const isPos = (Number(j.rating) || 0) >= 4;\n  rejs.push({\n    type: isPos ? \"positive\" : \"negative\",\n    rating: Number(j.rating) || 0,\n    comment: String(j.comment).slice(0, 600),\n    rejected_reply: String(j.aiResponse).slice(0, 600),\n    lang: j.replyLang || \"Spanish\",\n    franchise: j.franchiseName || \"\",\n    author: j.authorName || \"\",\n    ts: Date.now()\n  });\n}\nwhile (rejs.length > 30) rejs.shift();\nsd.learningRejections = rejs;\nreturn $input.all();"
+      }
+    },
+    {
+      "id": "sticky-trigger-fetch",
+      "name": "Sticky - Cabecera Flujo",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -2720,
+        -128
+      ],
+      "parameters": {
+        "content": "## Cabecera del flujo\n\n**Trigger horario** que dispara el ciclo cada hora. Recorre la lista de franquicias de Dulce Canela y descarga sus reseñas desde la API de Google Business Profile. Después filtra para quedarse solo con reseñas nuevas, sin responder y dentro de la ventana de las últimas 24h (con dedup de 24h).",
+        "height": 200,
+        "width": 788,
+        "color": 6
+      }
+    },
+    {
+      "id": "sticky-gemini-respuestas",
+      "name": "Sticky - Generación con Gemini",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1632,
+        -128
+      ],
+      "parameters": {
+        "content": "## Generación de respuestas con Claude\n\nSe bifurca por rating: **4-5 estrellas → publicación automática**, **1-3 estrellas → aprobación humana**. Antes de pedir a Gemini, \"Cargar Ejemplos\" inyecta hasta 5 respuestas previas aprobadas para mantener tono y voz de marca.",
+        "height": 180,
+        "width": 720,
+        "color": 4
+      }
+    },
+    {
+      "id": "sticky-aprobacion-telegram",
+      "name": "Sticky - Aprobación en Telegram",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -2992,
+        1008
+      ],
+      "parameters": {
+        "content": "## Aprobación humana (Telegram)\n\nPara reseñas negativas, el borrador se envía al chat de Telegram con botones **Aprobar / Regenerar / Rechazar**. El callback procesa la decisión: si se aprueba se publica en Google, si se regenera se vuelve a llamar a Gemini con temperatura más alta, si se rechaza se guarda como ejemplo negativo.",
+        "height": 232,
+        "width": 1700,
+        "color": 3
+      }
+    },
+    {
+      "id": "sticky-publicar-google",
+      "name": "Sticky - Publicación en Google",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -768,
+        -128
+      ],
+      "parameters": {
+        "content": "## Publicación en Google\n\nLas respuestas (positiva automática o negativa aprobada) se publican en Google Business Profile vía PUT. Tras publicar, se notifica el resultado a Telegram y se guarda la reseña + respuesta como ejemplo de aprendizaje en staticData.",
+        "height": 180,
+        "width": 600,
+        "color": 5
+      }
+    },
+    {
+      "id": "sticky-analytics-semanal",
+      "name": "Sticky - Analytics Semanal",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -2768,
+        400
+      ],
+      "parameters": {
+        "content": "## Informe semanal (Lunes 9:00)\n\nRama independiente que genera y envía por email un informe HTML branded con KPIs por franquicia: rating medio, evolución 4 semanas, sentimiento, citas destacadas, análisis de temas con Gemini y reseñas pendientes (>72h sin contestar).",
+        "height": 200,
+        "width": 720,
+        "color": 2
+      }
+    },
+    {
+      "id": "c7722043-874b-431f-b394-6313db01f5b7",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -2592,
+        208
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-account-id",
+              "name": "accountId",
+              "value": "1055571+34 600 000 00094",
+              "type": "string"
+            },
+            {
+              "id": "cfg-google-base",
+              "name": "googleBusinessBaseUrl",
+              "value": "https://mybusiness.googleapis.com/v4",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a2aeaca0-6bac-465e-b801-cdd96afbd15e",
+      "name": "Config Analytics",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -2576,
+        608
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfgA-account-id",
+              "name": "accountId",
+              "value": "1055571+34 600 000 00094",
+              "type": "string"
+            },
+            {
+              "id": "cfgA-google-base",
+              "name": "googleBusinessBaseUrl",
+              "value": "https://mybusiness.googleapis.com/v4",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "801346a5-5c2d-4e17-8d62-1d938e9a8dce",
+      "name": "Preparar Respuesta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -976,
+        208
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const gemini = $input.item.json;\nlet aiText = '';\ntry {\n  // Acepta la respuesta de Gemini (candidates) y, por si se vuelve a Claude, la de Claude (content)\n  aiText = (gemini.candidates && gemini.candidates[0] && gemini.candidates[0].content && Array.isArray(gemini.candidates[0].content.parts))\n    ? gemini.candidates[0].content.parts.filter(p => !p.thought).map(p => p.text || '').join('').trim()\n    : gemini.content[0].text;\n} catch(e) {\n  return null;\n}\nif (!aiText || aiText.trim() === '') return null;\n\nlet review = {};\ntry {\n  review = $('Cargar Ejemplos').item.json || {};\n} catch(e) {}\n\nconst ratingNum = Number(review.rating || 0);\nconst tipo = ratingNum >= 4 ? 'positiva' : 'negativa';\n\n// Si no hay datos del review, descartar (evita enviar mensajes vacíos)\nif (!review.reviewFullName) return null;\n\nreturn {\n  json: {\n    franchiseName: String(review.franchiseName || ''),\n    authorName: String(review.authorName || ''),\n    rating: ratingNum,\n    comment: String(review.comment || ''),\n    reviewId: String(review.reviewId || ''),\n    locationId: String(review.locationId || ''),\n    reviewFullName: String(review.reviewFullName || ''),\n    replyLang: String(review.replyLang || 'Spanish'),\n    aiResponse: String(aiText),\n    type: tipo,\n    cliente: String(review.cliente || ''),\n    avisoChat: String(review.avisoChat || ''),\n    autoPublicar: String(review.autoPublicar || 'SI')\n  }\n};"
+      }
+    },
+    {
+      "id": "da153810-e0e0-47c2-a4b7-936390776421",
+      "name": "¿Respuesta Positiva?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -848,
+        208
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cond-tipo-positiva",
+              "leftValue": "={{ $json.type }}",
+              "rightValue": "positiva",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "cond-autopublicar",
+              "leftValue": "={{ $json.autoPublicar }}",
+              "rightValue": "NO",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "3fbac78d-cca0-4c9b-a159-dfdfdbe6cba2",
+      "name": "Guardar Aprendizaje",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "onError": "continueRegularOutput",
+      "position": [
+        -544,
+        384
+      ],
+      "parameters": {
+        "jsCode": "// Guarda la respuesta publicada (positiva o negativa) como ejemplo de aprendizaje.\n// Determina el tipo a partir del rating (>=4 = positive, <4 = negative).\nconst sd = $getWorkflowStaticData(\"global\");\nif (!sd.sentToTelegram) sd.sentToTelegram = {};\nconst list = sd.learningExamples || [];\nconst nowMs = Date.now();\n// OJO: el nodo anterior devuelve la respuesta de la API de Google ({comment, updateTime}),\n// NO la resena. Por eso j.reviewId y j.aiResponse llegaban vacios: ni se marcaba el dedup\n// (se reprocesaba la misma resena cada hora) ni se guardaba un solo ejemplo de estilo.\n// Hay que ir a buscar los datos al nodo que si los tiene, segun la rama.\nfunction fuente(i) {\n  try { const m = $('Preparar Respuesta').itemMatching(i); if (m && m.json && m.json.reviewId) return m.json; } catch (e) {}\n  try {\n    const p = $('Procesar Aprobación').first().json || {};\n    if (p && p.reviewFullName) return {\n      reviewId: String(p.reviewFullName).split('/reviews/')[1] || '',\n      aiResponse: p.aiResponse, comment: p.comment, rating: p.rating,\n      replyLang: 'Spanish', franchiseName: p.franchiseName, authorName: p.reviewerName,\n      reviewFullName: p.reviewFullName\n    };\n  } catch (e) {}\n  return {};\n}\nconst _items = $input.all();\nconst _out = [];\n\n// Si Google rechazo la publicacion (pasa cuando la resena sigue en moderacion:\n// devuelve 404 aunque exista), la encolamos para reintentarla en vez de perderla.\n// El 29-sep una resena de 1 estrella se quedo sin responder justo por esto.\nasync function encolar(nombre, comentario, err) {\n  try {\n    await this.helpers.httpRequest({\n      method: 'POST',\n      url: 'https://tu-n8n.example.com/webhook/resena-encolar',\n      body: { name: nombre, comment: comentario, error: String(err || '').slice(0, 200) },\n      json: true\n    });\n  } catch (e) { /* si falla el encolado no rompemos la publicacion */ }\n}\nfor (let _i = 0; _i < _items.length; _i++) {\n  const item = _items[_i];\n  const j = fuente(_i);\n  // Reponemos rating y reviewId aguas abajo: el IF siguiente los necesita para no\n  // mandar las positivas por la rama de las negativas.\n  _out.push({ json: Object.assign({}, item.json || {}, { rating: Number(j.rating) || 0, reviewId: j.reviewId || '', franchiseName: j.franchiseName || '', authorName: j.authorName || '' }) });\n  // Solo damos la resena por procesada si Google la acepto de verdad.\n  const _fallo = item.json && item.json.error;\n  if (_fallo) {\n    const _nombre = j.reviewFullName || (j.reviewId ? ('accounts/{{ACCOUNT_ID}}/locations/' + (j.locationId || '') + '/reviews/' + j.reviewId) : '');\n    if (_nombre && j.aiResponse) await encolar.call(this, _nombre, j.aiResponse, (_fallo && _fallo.message) || _fallo);\n    continue;\n  }\n  if (j.reviewId) sd.sentToTelegram[j.reviewId] = nowMs;\n  if (!j.aiResponse || !j.comment) continue;\n  const tipo = (Number(j.rating) || 0) >= 4 ? \"positive\" : \"negative\";\n  // Cliente del ejemplo: viene en la resena; si no (rama de aprobacion), se saca del local de la resena\n  const _locId = j.locationId || String(j.reviewFullName || '').split('/')[3] || '';\n  const _cliente = j.cliente || ((sd.localesInfo || {})[_locId] || {}).cliente || '';\n  list.push({\n    type: tipo,\n    rating: Number(j.rating) || 0,\n    comment: String(j.comment).slice(0, 600),\n    reply: String(j.aiResponse).slice(0, 600),\n    lang: j.replyLang || \"Spanish\",\n    franchise: j.franchiseName || \"\",\n    author: j.authorName || \"\",\n    cliente: _cliente,\n    ts: Date.now()\n  });\n}\n// Tope de 50 ejemplos POR CLIENTE (antes era 50 en total: un cliente con muchas resenas borraba los de otro).\n// Los ejemplos antiguos sin cliente son de Dulce Canela.\nconst _cli = e => e.cliente || 'Dulce Canela';\nconst _cuenta = {};\nfor (let k = list.length - 1; k >= 0; k--) {\n  const c = _cli(list[k]);\n  _cuenta[c] = (_cuenta[c] || 0) + 1;\n  if (_cuenta[c] > 50) list.splice(k, 1);\n}\nsd.learningExamples = list;\nreturn _out;"
+      }
+    },
+    {
+      "id": "77a02d02-0d43-493a-a7af-f7ba522329f2",
+      "name": "¿Aprendizaje Positivo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -400,
+        384
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cond-aprendizaje-positivo",
+              "leftValue": "={{ $json.rating }}",
+              "rightValue": 4,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "274dfeab-e37e-4106-8f81-fe847a88e50e",
+      "name": "Telegram - Callback Aprobación",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1888,
+        832
+      ],
+      "parameters": {
+        "updates": [
+          "callback_query",
+          "message"
+        ],
+        "additionalFields": {}
+      }
+    },
+    {
+      "id": "6ed0d3b3-0b5f-4a4d-bb28-b66a010ca3c9",
+      "name": "¿Es Escribir Yo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -1408,
+        608
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "is-write",
+              "leftValue": "={{ $json.isWriteRequest }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "0b01570b-5b1a-46cd-a128-72c587d07cc1",
+      "name": "Edit Pidiendo Respuesta",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -1168,
+        480
+      ],
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $json.chatId }}",
+        "messageId": "={{ $json.messageId }}",
+        "text": "=✏️ *Escribe tu respuesta personalizada* en el chat y la publicaré en Google.\n\n📍 Franquicia: {{ $json.franchiseName }}\n⭐ Valoración: {{ $json.rating }} estrellas\n👤 Cliente: {{ $json.reviewerName }}\n\n⏱️ _Tienes 1 hora antes de que caduque._",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      }
+    },
+    {
+      "id": "node_if_discard",
+      "name": "¿Es Descartar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -1408,
+        720
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "is_disc",
+              "leftValue": "={{ $json.isDiscard }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "node_delete_discard",
+      "name": "Borrar Mensaje (Discard)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        -1168,
+        720
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "deleteMessage",
+        "chatId": "={{ $json.chatId }}",
+        "messageId": "={{ $json.messageId }}"
+      }
+    },
+    {
+      "id": "node_track_pending",
+      "name": "Track Pending Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -500,
+        352
+      ],
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Registra el mensaje con botones en staticData para que el cron lo expire >48h\nconst sd = $getWorkflowStaticData('global');\nif (!sd.pendingMessages) sd.pendingMessages = [];\nif (!sd.pendingApproval) sd.pendingApproval = {};\n\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  const result = r.result || r;\n  const chatId = result.chat?.id || r.chat?.id;\n  const messageId = result.message_id || r.message_id;\n  if (chatId && messageId) {\n    // Evitar duplicados\n    sd.pendingMessages = sd.pendingMessages.filter(p => !(p.chatId === chatId && p.messageId === messageId));\n    sd.pendingMessages.push({ chatId, messageId, ts: Date.now() });\n    // Marca la resena como \"ya enviada, esperando decision\" para que el cron horario NO\n    // la reenvie. El reviewId se saca del propio texto del mensaje (marca del candado).\n    const txt = String((result && result.text) || r.text || '');\n    const parts = txt.split('🔒');\n    const rid = parts.length > 1 ? ((parts[1].trim().split(/\\s/)[0] || '').split('/reviews/')[1] || '') : '';\n    if (rid) sd.pendingApproval[rid] = { ts: Date.now(), chatId, messageId };\n  }\n}\n\n// Cap a 200 para evitar crecimiento infinito\nif (sd.pendingMessages.length > 200) sd.pendingMessages = sd.pendingMessages.slice(-200);\n\nreturn $input.all();"
+      }
+    },
+    {
+      "id": "node_cron_cleanup",
+      "name": "Limpiar Pendientes 48h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -2752,
+        1300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 6 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node_filter_expired",
+      "name": "Filter Mensajes >48h",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2500,
+        1300
+      ],
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Filtra los mensajes pendientes >48h. Devuelve N items para que Telegram delete los borre uno a uno.\nconst sd = $getWorkflowStaticData('global');\nconst pending = Array.isArray(sd.pendingMessages) ? sd.pendingMessages : [];\nconst now = Date.now();\nconst CUTOFF_MS = 48 * 60 * 60 * 1000;\n\nconst expired = pending.filter(p => p && p.ts && (now - p.ts > CUTOFF_MS));\nconst keep = pending.filter(p => p && p.ts && (now - p.ts <= CUTOFF_MS));\n\nsd.pendingMessages = keep;\n\nif (expired.length === 0) return [{ json: { _noOp: true, kept: keep.length } }];\n\nreturn expired.map(e => ({ json: { chatId: e.chatId, messageId: e.messageId, edad_horas: Math.round((now - e.ts) / (3600 * 1000)) } }));"
+      }
+    },
+    {
+      "id": "node_delete_expired",
+      "name": "Borrar Mensaje Expirado",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        -2250,
+        1300
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "deleteMessage",
+        "chatId": "={{ $json.chatId }}",
+        "messageId": "={{ $json.messageId }}"
+      }
+    },
+    {
+      "id": "196a0871-50a4-4405-8ba8-10c3a1f228a9",
+      "name": "Preparar Temas IA",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2176,
+        440
+      ],
+      "parameters": {
+        "jsCode": "// Recopila comentarios de la ultima semana y prepara el body para Gemini.\n// La API key ya NO va en codigo: la pone el nodo HTTP 'Gemini Temas IA' via credencial.\nconst items = $input.all();\nconst weekStartD = new Date();\nweekStartD.setHours(0, 0, 0, 0);\nweekStartD.setDate(weekStartD.getDate() - 7);\nconst comments = [];\nfor (const item of items) {\n  const reviews = (item.json && item.json.reviews) || [];\n  for (const r of reviews) {\n    const t = Date.parse(r.createTime || '');\n    if (Number.isFinite(t) && t >= weekStartD.getTime() && r.comment && r.comment.trim()) {\n      comments.push('- ' + String(r.comment).replace(/\\s+/g, ' ').trim().substring(0, 280));\n    }\n  }\n}\nconst sample = comments.slice(0, 60).join('\\n');\nconst prompt = 'Analiza estos comentarios de clientes de la cadena de panaderias Dulce Canela (cinnamon rolls) de la ultima semana y devuelve EXACTAMENTE en JSON (sin texto adicional ni markdown) este formato: {\"temas\":[{\"tema\":\"...\",\"sentimiento\":\"positivo|negativo|mixto\",\"frecuencia\":\"alta|media|baja\",\"descripcion\":\"...\"}]}. Devuelve MAXIMO 3 temas, los mas recurrentes y accionables. Descripcion debe tener 10-15 palabras en espanol. Comentarios:\\n' + sample;\nconst body = { contents: [{ parts: [{ text: comments.length ? prompt : 'Devuelve exactamente este JSON: {\"temas\":[]}' }] }], generationConfig: { temperature: 0.3, responseMimeType: 'application/json' } };\nreturn [{ json: { geminiBody: body } }];"
+      }
+    },
+    {
+      "id": "772bb8ee-a628-47aa-ac40-602d27032485",
+      "name": "Gemini Temas IA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        -2056,
+        440
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.geminiBody) }}",
+        "options": {
+          "timeout": 60000
+        }
+      }
+    },
+    {
+      "id": "pedir-resenas",
+      "name": "Pedir locales (resenas)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2536,
+        48
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Un solo item, aunque el nodo anterior emita muchas filas\nreturn [{ json: { modulo: 'resenas' } }];"
+      }
+    },
+    {
+      "id": "locales-resenas",
+      "name": "Lista Franquicias",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        -2416,
+        208
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "KQIeOYjPUmQCLzAk",
+          "mode": "id"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "pedir-analytics",
+      "name": "Pedir locales (analytics)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2536,
+        448
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Un solo item, aunque el nodo anterior emita muchas filas\nreturn [{ json: { modulo: 'analytics' } }];"
+      }
+    },
+    {
+      "id": "locales-analytics",
+      "name": "Lista Franquicias Analytics",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        -2416,
+        608
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "KQIeOYjPUmQCLzAk",
+          "mode": "id"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "mk-desvio",
+      "name": "¿Botón de marketing?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -1768,
+        992
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "mk",
+              "leftValue": "={{ ($json.callback_query && $json.callback_query.data) || \"\" }}",
+              "rightValue": "mk:",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "mk-reenvio",
+      "name": "Reenviar a marketing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        -1548,
+        1092
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://tu-n8n.example.com/webhook/mk-telegram-{{SECRETO}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 20000
+        }
+      }
+    },
+    {
+      "id": "dulcebot-clasificar",
+      "name": "Clasificar entrada",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1708,
+        1182
+      ],
+      "parameters": {
+        "jsCode": "// ¿Lo que llega por Telegram es para DulceBot (el agente de Meta Ads) o para las reseñas?\n// Ante cualquier duda o fallo, sigue el camino de siempre (reseñas).\nconst u = $input.first().json || {};\nlet destino = 'resenas';\ntry {\n  const cq = u.callback_query;\n  if (cq) {\n    if (String(cq.data || '').startsWith('meta_action_')) destino = 'dulcebot';     // botones de pausar anuncio o cambiar presupuesto\n  } else if (u.message) {\n    const m = u.message, chat = m.chat && m.chat.id, txt = m.text || '';\n    const sd = $getWorkflowStaticData('global');\n    const p = sd.pendingManualReply && sd.pendingManualReply[chat];\n    const escribiendoRespuesta = !!p && (Date.now() - p.ts <= 3600000) && !!txt && !txt.startsWith('/');\n    // Si Leandro está escribiendo a mano la respuesta a una reseña, el texto es para reseñas. Todo lo demás, para DulceBot.\n    if (!escribiendoRespuesta) destino = 'dulcebot';\n  }\n} catch (e) { destino = 'resenas'; }\nreturn [{ json: Object.assign({}, u, { _destino: destino }) }];"
+      }
+    },
+    {
+      "id": "dulcebot-si",
+      "name": "¿Es para DulceBot?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -1508,
+        1182
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "db",
+              "leftValue": "={{ $json._destino }}",
+              "rightValue": "dulcebot",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "dulcebot-pasar",
+      "name": "Pasar a DulceBot",
+      "notes": "Le pasa el mensaje o el botón a \"Meta Ads - Agente IA\" y no espera a que termine.",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        -1288,
+        1282
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "f4egETfPEIMOhIN2",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      }
+    },
+    {
+      "id": "a501e43b-6185-4021-8985-e8c25ea38bf1",
+      "name": "¿Gemini falló? (positiva)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -1100,
+        -60
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "c67de435-f187-4adb-8288-5a3e58ba8b15",
+              "leftValue": "={{ !($json.candidates && $json.candidates[0] && $json.candidates[0].content && $json.candidates[0].content.parts && $json.candidates[0].content.parts.length) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "2a34dcaa-3a18-4fc4-9ca3-b9fd6d434d6f",
+      "name": "Claude - Respuesta Positiva (reserva)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": false,
+      "maxTries": 1,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "position": [
+        -960,
+        -160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 500, messages: [{ role: 'user', content: \"You are the community manager of \" + ($('Cargar Ejemplos').item.json.cliente || \"the business\") + \" (location: \" + $('Cargar Ejemplos').item.json.franchiseName + \"). BRAND RULES (follow strictly): \" + ($('Cargar Ejemplos').item.json.tono || \"Be warm, professional and concise.\") + \" Do NOT invent contact details and never output placeholders such as 'email address or phone number' or any text in brackets; if you invite the customer to get in touch, say it generically. Write a warm, personalized 2-3 sentence reply to this positive \" + $('Cargar Ejemplos').item.json.rating + \"-star Google review. Reply ONLY in \" + $('Cargar Ejemplos').item.json.replyLang + \" — do NOT use any other language. \" + (($('Cargar Ejemplos').item.json.examples && $('Cargar Ejemplos').item.json.examples.length > 0) ? \"Match the tone and style of these previous replies that the owner approved (do NOT copy them verbatim, just match the voice):\\n\" + $('Cargar Ejemplos').item.json.examples.map(e => \"- Customer: \\\"\" + e.comment + \"\\\"\\n  Reply: \\\"\" + e.reply + \"\\\"\").join(\"\\n\") + \"\\n\\n\" : \"\") + \"Customer: \" + ($('Cargar Ejemplos').item.json.authorName || \"Cliente\") + \". Comment: \" + ($('Cargar Ejemplos').item.json.comment || \"(no comment, just stars)\") + \". Reply in \" + $('Cargar Ejemplos').item.json.replyLang + \":\" }] }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 5000
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "1670e6c0-0198-435c-b442-81617af77f9b",
+      "name": "¿Gemini falló? (negativa)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -1100,
+        480
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "ee790098-10af-4853-9abb-539981b6639f",
+              "leftValue": "={{ !($json.candidates && $json.candidates[0] && $json.candidates[0].content && $json.candidates[0].content.parts && $json.candidates[0].content.parts.length) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "3d9ff24d-16d6-44c1-a889-ede5ccc359cd",
+      "name": "Claude - Respuesta Negativa (reserva)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": false,
+      "maxTries": 1,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "position": [
+        -960,
+        560
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 500, messages: [{ role: 'user', content: \"You are the community manager of \" + ($('Cargar Ejemplos').item.json.cliente || \"the business\") + \" (location: \" + $('Cargar Ejemplos').item.json.franchiseName + \"). BRAND RULES (follow strictly): \" + ($('Cargar Ejemplos').item.json.tono || \"Be warm, professional and concise.\") + \" Do NOT invent contact details and never output placeholders such as 'email address or phone number' or any text in brackets; if you invite the customer to get in touch, say it generically. Write an empathetic, non-defensive 2-3 sentence reply to this negative \" + $('Cargar Ejemplos').item.json.rating + \"-star Google review, acknowledging the issue and offering a solution (invite to contact or compensate). Reply ONLY in \" + $('Cargar Ejemplos').item.json.replyLang + \" — do NOT use any other language. \" + (($('Cargar Ejemplos').item.json.examples && $('Cargar Ejemplos').item.json.examples.length > 0) ? \"Match the tone and style of these previous replies that the owner approved (do NOT copy them verbatim, just match the voice):\\n\" + $('Cargar Ejemplos').item.json.examples.map(e => \"- Customer: \\\"\" + e.comment + \"\\\"\\n  Reply: \\\"\" + e.reply + \"\\\"\").join(\"\\n\") + \"\\n\\n\" : \"\") + \"Customer: \" + ($('Cargar Ejemplos').item.json.authorName || \"Cliente\") + \". Comment: \" + ($('Cargar Ejemplos').item.json.comment || \"(no comment)\") + \". Reply in \" + $('Cargar Ejemplos').item.json.replyLang + \":\" }] }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 5000
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "d4085550-1355-494b-88ff-bd89b1be7b93",
+      "name": "¿Gemini falló? (regenerar)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -600,
+        1300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "a9ade9ef-9d41-41db-95d0-0b4007b7d433",
+              "leftValue": "={{ !($json.candidates && $json.candidates[0] && $json.candidates[0].content && $json.candidates[0].content.parts && $json.candidates[0].content.parts.length) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5e0d5a13-3800-4659-a3fd-926b1ae3403b",
+      "name": "Claude - Regenerar (reserva)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": false,
+      "maxTries": 1,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "position": [
+        -480,
+        1400
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 500, messages: [{ role: 'user', content: \"You are the community manager of \" + ($('Extract Datos Reseña').item.json.cliente || \"the business\") + \" (location: \" + $('Extract Datos Reseña').item.json.franchiseName + \"). BRAND RULES (follow strictly): \" + ($('Extract Datos Reseña').item.json.tono || \"Be warm, professional and concise.\") + \" Do NOT invent contact details and never output placeholders such as 'email address or phone number' or any text in brackets; if you invite the customer to get in touch, say it generically. Regenerate a DIFFERENT 2-3 sentence reply to this \" + $('Extract Datos Reseña').item.json.rating + \"-star review, varying the wording. Reply ONLY in \" + $('Extract Datos Reseña').item.json.replyLang + \" — do NOT use any other language. Customer: \" + ($('Extract Datos Reseña').item.json.authorName || \"Cliente\") + \". Comment: \" + ($('Extract Datos Reseña').item.json.comment || \"(no comment)\") + \". Reply in \" + $('Extract Datos Reseña').item.json.replyLang + \":\" }] }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 10000
+            }
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "¿Hay reseñas?": {
+      "main": [
+        [
+          {
+            "node": "Cargar Ejemplos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿4-5 Estrellas?": {
+      "main": [
+        [
+          {
+            "node": "Gemini - Respuesta Positiva",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gemini - Respuesta Negativa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generar Informe Semanal": {
+      "main": [
+        [
+          {
+            "node": "Añadir Pendientes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Notificar Positiva": {
+      "main": [
+        [
+          {
+            "node": "Get Reseñas Google",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Aprobado?": {
+      "main": [
+        [
+          {
+            "node": "Edit Mensaje Aprobado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Guardar Rechazo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder Reseña Negativa": {
+      "main": [
+        [
+          {
+            "node": "Resultado Google Negativa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Reseñas Google": {
+      "main": [
+        [
+          {
+            "node": "Filtrar Reseñas Nuevas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrar Reseñas Nuevas": {
+      "main": [
+        [
+          {
+            "node": "¿Hay reseñas?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Mensaje Aprobado": {
+      "main": [
+        [
+          {
+            "node": "Responder Reseña Negativa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Regenerar?": {
+      "main": [
+        [
+          {
+            "node": "Extract Datos Reseña",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Edit Rechazado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Datos Reseña": {
+      "main": [
+        [
+          {
+            "node": "Gemini - Regenerar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini - Regenerar": {
+      "main": [
+        [
+          {
+            "node": "¿Gemini falló? (regenerar)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Respuesta Regenerada": {
+      "main": [
+        [
+          {
+            "node": "Edit Pedir Aprobación Regenerado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Pedir Aprobación Regenerado": {
+      "main": [
+        [
+          {
+            "node": "Confirmar Regenerar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Añadir Pendientes": {
+      "main": [
+        [
+          {
+            "node": "Enviar Email Analytics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cargar Ejemplos": {
+      "main": [
+        [
+          {
+            "node": "¿4-5 Estrellas?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar Rechazo": {
+      "main": [
+        [
+          {
+            "node": "¿Regenerar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Revisar cada hora": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Pedir locales (resenas)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lunes 9AM - Analytics": {
+      "main": [
+        [
+          {
+            "node": "Config Analytics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config Analytics": {
+      "main": [
+        [
+          {
+            "node": "Pedir locales (analytics)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini - Respuesta Positiva": {
+      "main": [
+        [
+          {
+            "node": "¿Gemini falló? (positiva)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini - Respuesta Negativa": {
+      "main": [
+        [
+          {
+            "node": "¿Gemini falló? (negativa)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Respuesta": {
+      "main": [
+        [
+          {
+            "node": "¿Respuesta Positiva?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Respuesta Positiva?": {
+      "main": [
+        [
+          {
+            "node": "Publicar Respuesta Positiva en Google",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram - Pedir Aprobación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publicar Respuesta Positiva en Google": {
+      "main": [
+        [
+          {
+            "node": "Guardar Aprendizaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resultado Google Negativa": {
+      "main": [
+        [
+          {
+            "node": "Guardar Aprendizaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar Aprendizaje": {
+      "main": [
+        [
+          {
+            "node": "¿Aprendizaje Positivo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Aprendizaje Positivo?": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Notificar Positiva",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Confirmar Aprobación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Callback Aprobación": {
+      "main": [
+        [
+          {
+            "node": "¿Botón de marketing?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Es Escribir Yo?": {
+      "main": [
+        [
+          {
+            "node": "Edit Pidiendo Respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "¿Aprobado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Procesar Aprobación": {
+      "main": [
+        [
+          {
+            "node": "¿Es Descartar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Es Descartar?": {
+      "main": [
+        [
+          {
+            "node": "Borrar Mensaje (Discard)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "¿Es Escribir Yo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Pedir Aprobación": {
+      "main": [
+        [
+          {
+            "node": "Track Pending Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limpiar Pendientes 48h": {
+      "main": [
+        [
+          {
+            "node": "Filter Mensajes >48h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Mensajes >48h": {
+      "main": [
+        [
+          {
+            "node": "Borrar Mensaje Expirado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get reviews Analytics": {
+      "main": [
+        [
+          {
+            "node": "Preparar Temas IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Temas IA": {
+      "main": [
+        [
+          {
+            "node": "Gemini Temas IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Temas IA": {
+      "main": [
+        [
+          {
+            "node": "Generar Informe Semanal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedir locales (resenas)": {
+      "main": [
+        [
+          {
+            "node": "Lista Franquicias",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lista Franquicias": {
+      "main": [
+        [
+          {
+            "node": "Get Reseñas Google",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedir locales (analytics)": {
+      "main": [
+        [
+          {
+            "node": "Lista Franquicias Analytics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lista Franquicias Analytics": {
+      "main": [
+        [
+          {
+            "node": "Get reviews Analytics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Botón de marketing?": {
+      "main": [
+        [
+          {
+            "node": "Reenviar a marketing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Clasificar entrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clasificar entrada": {
+      "main": [
+        [
+          {
+            "node": "¿Es para DulceBot?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Es para DulceBot?": {
+      "main": [
+        [
+          {
+            "node": "Pasar a DulceBot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Procesar Aprobación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Gemini falló? (positiva)": {
+      "main": [
+        [
+          {
+            "node": "Claude - Respuesta Positiva (reserva)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar Respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude - Respuesta Positiva (reserva)": {
+      "main": [
+        [
+          {
+            "node": "Preparar Respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Gemini falló? (negativa)": {
+      "main": [
+        [
+          {
+            "node": "Claude - Respuesta Negativa (reserva)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar Respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude - Respuesta Negativa (reserva)": {
+      "main": [
+        [
+          {
+            "node": "Preparar Respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Gemini falló? (regenerar)": {
+      "main": [
+        [
+          {
+            "node": "Claude - Regenerar (reserva)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Preparar Respuesta Regenerada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude - Regenerar (reserva)": {
+      "main": [
+        [
+          {
+            "node": "Preparar Respuesta Regenerada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
