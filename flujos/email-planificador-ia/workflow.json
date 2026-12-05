@@ -1,0 +1,459 @@
+{
+  "name": "MK - Planificador y Diseñador (diario)",
+  "nodes": [
+    {
+      "id": "cron",
+      "name": "Cada día 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "qu-toca-hoy",
+      "name": "Qué toca hoy",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput",
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://TU-PROYECTO.supabase.co/rest/v1/rpc/mk_planificar",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ \"{}\" }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 60000
+        }
+      }
+    },
+    {
+      "id": "pedir-a-la-ia",
+      "name": "Pedir a la IA",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const FOTOS = {\"trio-minis\":\"Tres rollos mini (pistacho, chocolate y Lotus)\",\"rollo-clasico\":\"Rollo de canela clásico, sin cobertura\",\"rollo-clasico-frosting\":\"Rollo clásico con frosting de queso crema\",\"rollo-oreo\":\"Rollo con glaseado y galleta Oreo\",\"rollo-lotus\":\"Rollo con crema, galleta Lotus y caramelo\",\"rollo-pistacho\":\"Rollo con crema de pistacho y pistacho picado\",\"rollo-chocolate-pistacho\":\"Rollo con chocolate y pistacho\",\"rollo-kinder-bueno\":\"Rollo con chocolate y barritas Kinder Bueno\",\"rollo-kinder-bueno-blanco\":\"Rollo con Kinder Bueno blanco\",\"rollo-manzana\":\"Rollo con frosting y manzana caramelizada\",\"rollo-dulce-de-leche\":\"Rollo con dulce de leche, chocolate y chips\",\"rollo-tiramisu\":\"Rollo tiramisú con cacao\",\"rollo-galleta\":\"Rollo con frosting y galleta triturada\",\"batido-lotus\":\"Batido de Lotus con nata\",\"batido-chocolate\":\"Batido de chocolate con nata\",\"batido-oreo\":\"Batido de Oreo con nata\"};\nconst c = $input.item.json;\nconst contexto = {\n  calendario: 'Campaña por una fecha especial en Panamá: ' + c.nombre + ' (' + c.fecha_evento + '). ' + (c.notas || ''),\n  reactivacion_30: 'Cliente que lleva más de 30 días sin venir. Queremos que vuelva; tono cálido, sin reproches.',\n  bienvenida: 'Cliente nuevo que se registró hace 1-2 días (jugó a la ruleta o pidió su tarjeta). Bienvenida y motivo para volver.',\n  cumpleanos: 'Cliente que cumple años dentro de 7 días. Felicitación anticipada.',\n  vip: 'Cliente frecuente (15 o más visitas). Agradecimiento y beneficio exclusivo.',\n  quincena: 'Es quincena: día de paga en Panamá (' + c.fecha_evento + '). Invita a darse un gusto con rollos de canela, en tono alegre y sin presionar; no hables de dinero ni de sueldos.'\n}[c.tipo] || c.nombre;\nconst sistema = 'Eres el redactor de email marketing de Dulce Canela Panamá (Albrook Mall), cafetería de rollos de canela. '\n + 'Escribes en español de Panamá, tuteando, cálido y cercano, frases cortas, sin exagerar. Al producto lo llamas siempre \"rollos de canela\". '\n + 'REGLAS: menciona la oferta EXACTAMENTE como te la doy, sin cambiarla ni añadir otros descuentos, precios o condiciones. '\n + 'No inventes horarios, productos ni datos. No pongas enlaces. Si la fecha es patria, trátala con respeto y orgullo, sin chistes. '\n + 'Responde SOLO con un JSON válido, sin texto alrededor, con estas claves: '\n + '{\"asunto\": máx 55 caracteres, \"preheader\": máx 90, \"etiqueta\": 1-3 palabras para la cinta (ej. \"Fiestas patrias\"), '\n + '\"titulo\": máx 45, \"parrafos\": [2 párrafos de máx 220 caracteres], \"emoji\": 1 emoji, \"push_titulo\": máx 40, \"push_texto\": máx 110, '\n + '\"foto\": la clave de UNA foto de esta lista (son fotos reales de la tienda) que encaje con la campaña y la oferta: '\n + Object.keys(FOTOS).map(k => k + ' = ' + FOTOS[k]).join('; ') + '}';\nconst usuario = 'Campaña: ' + c.nombre + '\\nContexto: ' + contexto + '\\nOferta exacta: ' + c.oferta\n + '\\nVálida hasta: ' + c.validez_hasta + '\\nEl correo ya incluye el código del cupón, su QR y las condiciones debajo de tus párrafos; no los repitas.'\n + (c.aprendizajes ? '\\nLo que ha funcionado en campañas anteriores (tenlo en cuenta): ' + c.aprendizajes : '');\nreturn { json: Object.assign({}, c, { _ia: { model: 'claude-sonnet-5-5', max_tokens: 12000, system: sistema, messages: [{ role: 'user', content: usuario }] } }) };"
+      }
+    },
+    {
+      "id": "disenador-ia",
+      "name": "Diseñador IA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput",
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json._ia) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 180000
+        }
+      }
+    },
+    {
+      "id": "pedir-al-copywriter",
+      "name": "Pedir al copywriter",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const c = $('Pedir a la IA').item.json;\nconst r = $input.item.json || {};\nlet t = null;\ntry { const txt = (r.content || []).map(b => b.text || '').join(''); t = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1)); } catch (e) { t = null; }\nconst sistema = 'Eres el copywriter de email marketing de Dulce Canela Panamá (rollos de canela, Albrook Mall). Tu único objetivo: que el cliente ABRA el correo. '\n + 'Recibes el borrador del diseñador. Escribe DOS asuntos con enfoques distintos para un test A/B (por ejemplo: A con el beneficio claro, '\n + 'B con curiosidad, cercanía o antojo). Español de Panamá, tuteando. Máx 50 caracteres cada uno, como mucho 1 emoji al principio. '\n + 'PROHIBIDO: mayúsculas seguidas, signos repetidos (!!), palabras de spam (urgente, increíble, gana, dinero, 100%), inventar descuentos, precios o plazos. '\n + 'Si nombras la oferta, tal cual te la doy. Puedes mejorar el preheader (máx 90, complementa al asunto, no lo repite) y el título (máx 45). '\n + 'Responde SOLO un JSON válido: {\"asunto_a\":\"\",\"asunto_b\":\"\",\"preheader\":\"\",\"titulo\":\"\",\"por_que\":\"máx 120 caracteres: qué prueba A frente a B\"}';\nconst usuario = 'Campaña: ' + c.nombre + ' (' + c.tipo + ')\\nOferta exacta: ' + c.oferta + '\\nBorrador del diseñador: ' + JSON.stringify(t || {})\n + (c.aprendizajes ? '\\nLo que dice el analista de campañas anteriores (incluye qué asuntos ganaron): ' + c.aprendizajes : '');\nreturn { json: { _borrador: t, _ia2: { model: 'claude-sonnet-5-5', max_tokens: 8000, system: sistema, messages: [{ role: 'user', content: usuario }] } } };"
+      }
+    },
+    {
+      "id": "copywriter-ia",
+      "name": "Copywriter IA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput",
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json._ia2) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 180000
+        }
+      }
+    },
+    {
+      "id": "montar-correo",
+      "name": "Montar correo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "\nconst esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nfunction plantilla(t) {\n  // t = { etiqueta, titulo, parrafos[], oferta, emoji, preheader }   ->   HTML con {{saludo}} {{codigo}} {{caducidad}} {{qr}} {{email}}\n  const ps = (t.parrafos || []).map(p => '<p style=\"font-size:15px;color:#1A1A1A;margin:0 0 14px;line-height:1.55;text-align:center\">' + esc(p) + '</p>').join('');\n  return '<div style=\"display:none;max-height:0;overflow:hidden;opacity:0\">' + esc(t.preheader) + '</div>'\n  + '<div style=\"background:linear-gradient(180deg,#FDF8F2 0%,#F6EFE4 100%);padding:32px 16px;font-family:Arial,Helvetica,sans-serif\">'\n  + '<div style=\"max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:12px;overflow:hidden;box-shadow:0 8px 24px rgba(26,26,26,.10)\">'\n  + '<div style=\"height:6px;background:linear-gradient(90deg,#00AFEF,#836A3C,#D2AE6D)\"></div>'\n  + '<div style=\"padding:30px 24px 18px;text-align:center;background:linear-gradient(180deg,#FDF8F2 0%,#FFFFFF 100%)\">'\n  + '<img src=\"https://dulcecanelapanama.com/logo.png\" alt=\"Dulce Canela\" style=\"display:block;width:140px;height:auto;margin:0 auto 18px\">'\n  + '<div style=\"display:block;width:70px;height:70px;line-height:70px;background:#FFFFFF;border-radius:50%;margin:0 auto 14px;font-size:34px;text-align:center;box-shadow:0 4px 14px rgba(26,26,26,.16);border:2px solid #F6EFE4\">' + esc(t.emoji || '🎁') + '</div>'\n  + '<div style=\"display:table;margin:0 auto 14px;background:#00AFEF;color:#FFFFFF;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:6px 16px;border-radius:100px\">' + esc(t.etiqueta) + '</div>'\n  + '<h1 style=\"margin:0;font-size:26px;color:#836A3C;font-weight:800;letter-spacing:-.01em;text-align:center\">' + esc(t.titulo) + '</h1></div>'\n  + (t.foto ? '<img src=\"https://dulcecanelapanama.com/fotos/' + esc(t.foto) + '.jpg\" alt=\"' + esc(t.foto_alt || 'Rollos de canela de Dulce Canela') + '\" width=\"560\" style=\"display:block;width:100%;max-width:560px;height:auto;border:0;margin:0 0 18px\">' : '')\n  + '<div style=\"padding:8px 28px 28px\">'\n  + '<p style=\"font-size:16px;color:#1A1A1A;margin:0 0 14px;text-align:center;font-weight:700\">{{saludo}}</p>' + ps\n  + '<div style=\"background:#FDF8F2;border:2px dashed #D2AE6D;border-radius:10px;padding:20px;text-align:center;margin:8px 0 20px\">'\n  + '<div style=\"font-size:15px;color:#836A3C;font-weight:800;margin-bottom:10px\">' + esc(t.oferta) + '</div>'\n  + '<div style=\"font-size:11px;color:#7A7A7A;letter-spacing:.15em;text-transform:uppercase;margin-bottom:6px\">Tu código</div>'\n  + '<div style=\"font-size:28px;font-weight:800;color:#836A3C;letter-spacing:.08em\">{{codigo}}</div>'\n  + (t.condiciones ? '<div style=\"font-size:10.5px;color:#7A7A7A;margin-top:10px;line-height:1.45\">' + esc(t.condiciones) + '</div>' : '') + '</div>'\n  + '<div style=\"text-align:center;margin:0 0 20px\"><div style=\"font-size:12px;color:#7A7A7A;margin-bottom:10px\">O muestra este QR en caja:</div>'\n  + '<div style=\"display:inline-block;padding:10px;background:#FFFFFF;border-radius:10px;box-shadow:0 4px 14px rgba(26,26,26,.14)\"><img src=\"{{qr}}\" alt=\"QR de tu cupón\" width=\"160\" height=\"160\" style=\"width:160px;height:160px;display:block\"></div></div>'\n  + '<div style=\"text-align:center\"><span style=\"display:inline-block;background:#F6EFE4;color:#836A3C;font-size:13px;font-weight:700;padding:8px 18px;border-radius:100px\">Válido hasta el {{caducidad}}</span></div>'\n  + '<p style=\"font-size:13px;color:#7A7A7A;text-align:center;margin:14px 0 0\">Te esperamos en Dulce Canela Albrook Mall. Muestra este correo o el código en caja.</p></div>'\n  + '<div style=\"background:#FDF8F2;padding:20px 24px;text-align:center;border-top:1px solid #EAE0D0\">'\n  + '<p style=\"font-size:13px;color:#836A3C;margin:0 0 10px;font-weight:600\">Te esperamos con los brazos (y el horno) abiertos</p>'\n  + '<p style=\"font-size:10px;color:#7A7A7A;margin:0;line-height:1.5\"><b>Protección de Datos Personales (Ley 81 de 2019 de Panamá)</b><br>Responsable: Dulce Canela Panamá, Marginal Av. Roosevelt, Panamá. Finalidad: enviarte cupones y comunicaciones comerciales. Base legal: tu consentimiento. Derechos ARCO: <a href=\"mailto:correo@ejemplo.com\" style=\"color:#836A3C;text-decoration:none\">correo@ejemplo.com</a> | <a href=\"https://dulcecanelapanama.com/politica-privacidad.html\" style=\"color:#836A3C;text-decoration:none\">Ver política completa</a> | <a href=\"https://tu-n8n.example.com/webhook/unsubscribe-ruleta-panama?email={{email}}\" style=\"color:#836A3C;text-decoration:none\">Darte de baja</a></p></div>'\n  + '</div></div>';\n}\nconst FOTOS = {\"trio-minis\":\"Tres rollos mini (pistacho, chocolate y Lotus)\",\"rollo-clasico\":\"Rollo de canela clásico, sin cobertura\",\"rollo-clasico-frosting\":\"Rollo clásico con frosting de queso crema\",\"rollo-oreo\":\"Rollo con glaseado y galleta Oreo\",\"rollo-lotus\":\"Rollo con crema, galleta Lotus y caramelo\",\"rollo-pistacho\":\"Rollo con crema de pistacho y pistacho picado\",\"rollo-chocolate-pistacho\":\"Rollo con chocolate y pistacho\",\"rollo-kinder-bueno\":\"Rollo con chocolate y barritas Kinder Bueno\",\"rollo-kinder-bueno-blanco\":\"Rollo con Kinder Bueno blanco\",\"rollo-manzana\":\"Rollo con frosting y manzana caramelizada\",\"rollo-dulce-de-leche\":\"Rollo con dulce de leche, chocolate y chips\",\"rollo-tiramisu\":\"Rollo tiramisú con cacao\",\"rollo-galleta\":\"Rollo con frosting y galleta triturada\",\"batido-lotus\":\"Batido de Lotus con nata\",\"batido-chocolate\":\"Batido de chocolate con nata\",\"batido-oreo\":\"Batido de Oreo con nata\"}, FOTO_POR_TIPO = {\"reactivacion_30\":\"trio-minis\",\"bienvenida\":\"rollo-clasico-frosting\",\"cumpleanos\":\"rollo-kinder-bueno\",\"vip\":\"rollo-lotus\",\"quincena\":\"rollo-oreo\",\"calendario\":\"rollo-pistacho\"};\nconst c = $('Pedir a la IA').item.json;\nlet t = $('Pedir al copywriter').item.json._borrador, ia = true, cw = null;\ntry {\n  const r2 = $input.item.json || {};\n  const txt = (r2.content || []).map(b => b.text || '').join('');\n  cw = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));\n} catch (e) { cw = null; }\nif (!t || !t.asunto || !Array.isArray(t.parrafos)) {\n  ia = false;   // la IA falló: texto sencillo y seguro para que Leandro lo revise\n  t = { asunto: c.nombre + ' en Dulce Canela', preheader: c.oferta, etiqueta: c.nombre, titulo: c.nombre, emoji: '🎁',\n        parrafos: ['Tenemos algo especial para ti en Dulce Canela Albrook Mall: ' + c.oferta + '.', 'Ven a disfrutar de tus rollos de canela favoritos.'],\n        push_titulo: c.nombre, push_texto: c.oferta };\n}\nconst corta = (s, n) => String(s || '').trim().slice(0, n);\n// el copywriter manda en asunto, preheader y título; si falló, se queda el borrador y no hay test A/B\nlet asunto_b = '', por_que = '';\nif (ia && cw && cw.asunto_a && cw.asunto_b) {\n  t.asunto = cw.asunto_a; asunto_b = corta(cw.asunto_b, 80); por_que = corta(cw.por_que, 160);\n  if (cw.preheader) t.preheader = cw.preheader;\n  if (cw.titulo) t.titulo = cw.titulo;\n}\nconst foto = FOTOS[t.foto] ? t.foto : (FOTO_POR_TIPO[c.tipo] || 'rollo-clasico-frosting');\nconst html = plantilla({ etiqueta: corta(t.etiqueta, 30), titulo: corta(t.titulo, 60), parrafos: (t.parrafos || []).slice(0, 3).map(p => corta(p, 300)),\n  oferta: c.oferta, condiciones: c.condiciones, emoji: corta(t.emoji, 4), preheader: corta(t.preheader, 120), foto, foto_alt: FOTOS[foto] });\nreturn { json: { _cw: !!asunto_b, _por_que: por_que, _salida: c.salida || null, p: { tipo: c.tipo, clave: c.clave, nombre: c.nombre, oferta: c.oferta, asunto: corta(t.asunto, 80), asunto_b, foto, preheader: corta(t.preheader, 120),\n  cuerpo: (t.parrafos || []).join('\\n\\n'), html, push_titulo: corta(t.push_titulo, 50), push_texto: corta(t.push_texto, 140),\n  envios_dias: c.envios_dias, fecha_evento: c.fecha_evento || '', validez_hasta: c.validez_hasta, publico: c.publico, condiciones: c.condiciones }, _ia: ia } };"
+      }
+    },
+    {
+      "id": "guardar-propuesta",
+      "name": "Guardar propuesta",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": false,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "onError": "continueRegularOutput",
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://TU-PROYECTO.supabase.co/rest/v1/rpc/mk_crear_campana",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ p: $json.p }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 60000
+        }
+      }
+    },
+    {
+      "id": "resumen-para-telegram",
+      "name": "Resumen para Telegram",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const creadas = $input.all().map((i, k) => ({ r: i.json, ia: $('Montar correo').all()[k].json._ia, sal: $('Montar correo').all()[k].json._salida })).filter(x => x.r && x.r.ok);\nif (!creadas.length) return [];\nconst e = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');\nconst dia = d => d ? String(d).slice(8, 10) + '/' + String(d).slice(5, 7) : '';\nconst out = [];\nconst autos = creadas.filter(x => x.r.auto);\nif (autos.length) out.push({ json: { tipo: 'resumen', texto: '🤖 <b>Hoy salen solas</b> (aprobadas automáticamente)\\n\\n'\n  + autos.map(x => '• ' + e(x.r.nombre) + ': ' + x.r.publico + ' clientes, ' + e(x.r.oferta) + (x.ia ? '' : ' (texto genérico: la IA falló)')).join('\\n')\n  + '\\n\\nRespetan bajas, 1 correo cada 7 días y el tope diario.' } });\nfor (const x of creadas.filter(x => !x.r.auto)) out.push({ json: { tipo: 'plan', id: x.r.id,\n  url: 'https://tu-n8n.example.com/webhook/mk-revisar?id=' + x.r.id + '&t=' + x.r.token,\n  texto: '📅 <b>Planificación: ' + e(x.r.nombre) + (x.r.fecha_evento ? ' (' + dia(x.r.fecha_evento) + ')' : '') + '</b>\\n\\n'\n    + '🎁 ' + e(x.r.oferta) + '\\n✉️ A: ' + e(x.r.asunto) + (x.r.asunto_b ? '\\n✉️ B: ' + e(x.r.asunto_b) : '')\n    + (x.r.foto ? '\\n📸 Foto: ' + e(x.r.foto) : '') + '\\n👥 ' + x.r.publico + ' clientes\\n📤 Se envía el ' + (x.r.envios_dias || []).map(dia).join(' y ')\n    + (x.sal && x.sal.dias > 1 ? '\\n📬 Con el tope de 150/día tarda ~' + x.sal.dias + ' días en salir (hasta el ' + dia(x.sal.hasta) + ')' : '')\n    + '\\n⏳ Válida hasta el ' + dia(x.r.validez_hasta) + (x.ia ? '' : '\\n⚠️ Texto genérico: la IA falló') + '\\n\\nSi la apruebas, se avisa al franquiciado.' } });\nreturn out;"
+      }
+    },
+    {
+      "id": "tipo-aviso",
+      "name": "¿Planificación?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "t",
+              "leftValue": "={{ $json.tipo }}",
+              "rightValue": "plan",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "pedir-aprobaci-n",
+      "name": "Pedir aprobación",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "executeOnce": false,
+      "onError": "continueRegularOutput",
+      "position": [
+        440,
+        200
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "{{TELEGRAM_CHAT_ID}}",
+        "text": "={{ $json.texto }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ Aprobar",
+                    "additionalFields": {
+                      "callback_data": "={{ \"mk:ok:\" + $json.id }}"
+                    }
+                  },
+                  {
+                    "text": "❌ Rechazar",
+                    "additionalFields": {
+                      "callback_data": "={{ \"mk:no:\" + $json.id }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "👁 Ver el correo",
+                    "additionalFields": {
+                      "url": "={{ $json.url }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true,
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "avisar-a-leandro",
+      "name": "Avisar a Leandro",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "executeOnce": false,
+      "onError": "continueRegularOutput",
+      "position": [
+        660,
+        200
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "{{TELEGRAM_CHAT_ID}}",
+        "text": "={{ $json.texto }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true,
+          "appendAttribution": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Cada día 07:00": {
+      "main": [
+        [
+          {
+            "node": "Qué toca hoy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qué toca hoy": {
+      "main": [
+        [
+          {
+            "node": "Pedir a la IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedir a la IA": {
+      "main": [
+        [
+          {
+            "node": "Diseñador IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Diseñador IA": {
+      "main": [
+        [
+          {
+            "node": "Pedir al copywriter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedir al copywriter": {
+      "main": [
+        [
+          {
+            "node": "Copywriter IA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Copywriter IA": {
+      "main": [
+        [
+          {
+            "node": "Montar correo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar correo": {
+      "main": [
+        [
+          {
+            "node": "Guardar propuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar propuesta": {
+      "main": [
+        [
+          {
+            "node": "Resumen para Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resumen para Telegram": {
+      "main": [
+        [
+          {
+            "node": "¿Planificación?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Planificación?": {
+      "main": [
+        [
+          {
+            "node": "Pedir aprobación",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Avisar a Leandro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
