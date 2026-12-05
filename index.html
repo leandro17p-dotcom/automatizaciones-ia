@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portafolio de automatizaciones</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a professional portfolio shown to recruiters and clients
+   IDEA the page behaves like an automation canvas: triggers wired through n8n, AI and a human approval into real actions
+   PICTURE one large wiring diagram of the live system, inputs on the left, results on the right
+   COLOUR white ground, black ink, concrete #d8d8d4 planes, safety yellow #ffe600 marking the human approval
+   TYPE Hanken Grotesk 800 for titles, 400/500 for text
+   LAYOUT title and figures across the top, diagram full width beneath; projects in two columns; stacks on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#f2f2ee);--soft:light-dark(#55554f,#b9b9b2);--plane:light-dark(#ececea,#262624);--line:light-dark(#d8d8d4,#3a3a37);--y:#ffe600;--yink:#111}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:20px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:0}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+a{color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:end}
+.who{font-weight:500;color:var(--soft);margin:0 0 14px}
+h1{font-size:clamp(34px,5vw,52px);text-wrap:balance}
+.lead{font-size:17px;max-width:60ch;margin:16px 0 0}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+.figs div{background:var(--bg);padding:14px 16px}
+.figs b{display:block;font-size:clamp(28px,3.4vw,40px);font-weight:800;letter-spacing:-.02em;line-height:1.1;white-space:nowrap}
+.figs span{font-size:14px;color:var(--soft)}
+.links{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:1.5px solid var(--ink);font-weight:700;text-decoration:none}
+.btn.y{background:var(--y);border-color:var(--y);color:var(--yink)}
+.btn:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+@media(max-width:760px){.top{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header class="band">
+ <div class="wrap top">
+  <div>
+   <p class="who">Manuel Leandro Pereira Rodrigues · Málaga</p>
+   <h1>Automatizaciones con IA funcionando en un negocio real</h1>
+   <p class="lead">Fundé Dulce Canela, una marca de rollos de canela con locales en España y Panamá, y construí su sistema de IA y automatización. Lo que ofrezco a otros negocios lo he probado primero en el mío.</p>
+   <div class="links">
+    <a class="btn y" href="https://www.linkedin.com/in/leandro-pereira-ia">LinkedIn</a>
+    <a class="btn" href="#contacto">Pedir una demo</a>
+   </div>
+  </div>
+  <div class="figs">
+   <div><b>160+</b><span>flujos en n8n</span></div>
+   <div><b>137</b><span>activos hoy</span></div>
+   <div><b>2</b><span>países donde ya funciona</span></div>
+   <div><b>2024</b><span>consultor desde</span></div>
+  </div>
+ </div>
+</header>
+
+<style>
+.canvas{background:var(--plane)}
+.canvas h2{font-size:clamp(24px,3vw,32px);margin-bottom:6px}
+.canvas p{margin:0 0 18px;color:var(--soft);max-width:70ch}
+.fig{position:relative;min-height:420px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{font:500 14px "Hanken Grotesk",system-ui,sans-serif;fill:var(--ink)}
+.fig .k{font-weight:800}
+@media(max-width:700px){.fig{min-height:600px}}
+</style>
+<section class="band canvas" aria-labelledby="t-canvas">
+ <div class="wrap">
+  <h2 id="t-canvas">Cómo está montado el sistema</h2>
+  <p>Cada evento del negocio entra en n8n, la IA prepara la respuesta o la acción, una persona la aprueba en Telegram y el sistema la ejecuta.</p>
+  <div class="fig" id="fig" role="img" aria-label="Diagrama: reseñas, comentarios, llamadas, tickets y campañas entran en n8n; la IA (Claude y Gemini) prepara la acción; una persona aprueba en Telegram; el sistema publica respuestas, envía cupones, apunta pedidos y genera informes."><svg id="svg"></svg></div>
+ </div>
+</section>
+
+<style>
+.how{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(16px,2.5vw,32px);margin-top:20px}
+.how h3{font-size:19px;margin:10px 0 6px}
+.how p{margin:0;color:var(--soft)}
+.num{display:inline-grid;place-items:center;width:34px;height:34px;border:1.5px solid var(--ink);font-weight:800}
+.how div:nth-child(3) .num{background:var(--y);border-color:var(--y);color:var(--yink)}
+.sec{font-size:clamp(26px,3.2vw,36px)}
+@media(max-width:900px){.how{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.how{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" aria-labelledby="t-how">
+ <div class="wrap">
+  <h2 class="sec" id="t-how">Cómo trabajo</h2>
+  <div class="how">
+   <div><span class="num">1</span><h3>Entiendo el proceso</h3><p>Qué tarea se repite, cuánto tiempo o dinero cuesta y quién la hace hoy.</p></div>
+   <div><span class="num">2</span><h3>Diseño y construyo</h3><p>Diseño el flujo y lo construyo yo, con apoyo de Claude Code para acelerar el desarrollo.</p></div>
+   <div><span class="num">3</span><h3>La IA propone, una persona aprueba</h3><p>Nada sensible sale sin revisión humana. Datos en la UE y cumplimiento del RGPD.</p></div>
+   <div><span class="num">4</span><h3>Mido y mantengo</h3><p>Alertas de errores, informes periódicos y ajustes cuando cambian las APIs.</p></div>
+  </div>
+ </div>
+</section>
+
+<style>
+.proj{background:var(--plane)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(14px,2vw,24px);margin-top:20px}
+.card{background:var(--bg);border:1px solid var(--line);padding:clamp(18px,2.4vw,28px);display:flex;flex-direction:column;gap:10px}
+.card h3{font-size:22px}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.st{font-size:13px;font-weight:700;padding:3px 10px;border:1.5px solid var(--ink);white-space:nowrap}
+.st.live{background:var(--ink);color:var(--bg)}
+.card p{margin:0}
+.card p b{font-weight:700}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:6px}
+.tags span{font-size:13px;padding:2px 8px;background:var(--plane)}
+.sub{margin:6px 0 0;color:var(--soft)}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+.shot{display:block;border:1px solid var(--line);background:#f5f5f5;text-decoration:none;color:var(--soft)}
+.shot img{display:block;width:100%;height:auto;aspect-ratio:auto}
+.shot span{display:block;font-size:13px;padding:6px 10px;border-top:1px solid var(--line);background:var(--bg)}
+.shot:hover span{color:var(--ink)}
+.proof{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:20px}
+.proof div{background:var(--bg);padding:16px 18px}
+.proof b{display:block;font-size:clamp(26px,3.4vw,38px);line-height:1.1}
+.proof span{font-size:14px;color:var(--soft)}
+.note{font-size:13px;color:var(--soft);margin:8px 0 0}
+@media(max-width:560px){.proof{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band proj" aria-labelledby="t-own">
+ <div class="wrap">
+  <h2 class="sec" id="t-own">En mi propia empresa</h2>
+  <p class="sub">Sistemas que usa a diario la red de Dulce Canela.</p>
+  <div class="proof" aria-label="Datos del servidor n8n">
+   <div><b>1.813</b><span>ejecuciones operativas en el periodo del panel</span></div>
+   <div><b>0,3 %</b><span>de ejecuciones con fallo (6)</span></div>
+   <div><b>4,66 s</b><span>de duración media por ejecución</span></div>
+  </div>
+  <p class="note">Datos del panel de mi servidor n8n, diciembre de 2026. <a href="img/stats.png" target="_blank" rel="noopener">Ver captura</a></p>
+  <div class="grid" id="own"></div>
+ </div>
+</section>
+
+<section class="band" aria-labelledby="t-cli">
+ <div class="wrap">
+  <h2 class="sec" id="t-cli">Para otros negocios</h2>
+  <p class="sub">Proyectos para clientes y productos propios. Los nombres de clientes se omiten por confidencialidad.</p>
+  <div class="grid" id="cli"></div>
+ </div>
+</section>
+
+<style>
+.stack{background:var(--ink);color:var(--bg)}
+.stack h2{font-size:clamp(24px,3vw,32px)}
+.rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:18px 32px;margin-top:18px}
+.rows b{display:block;font-weight:800;margin-bottom:4px}
+.rows span{opacity:.8}
+</style>
+<section class="band stack" aria-labelledby="t-stack">
+ <div class="wrap">
+  <h2 id="t-stack">Herramientas</h2>
+  <div class="rows">
+   <div><b>Modelos de IA</b><span>Claude (Code, API y MCP), Gemini, Grok, Codex</span></div>
+   <div><b>Orquestación</b><span>n8n autoalojado, Make, Tally</span></div>
+   <div><b>Voz y mensajería</b><span>Synthflow, Vapi, ElevenLabs, WhatsApp Business, bots de Telegram</span></div>
+   <div><b>Datos y web</b><span>Supabase, React, WordPress y WooCommerce, Google Wallet</span></div>
+   <div><b>Marketing</b><span>Meta Ads (píxel y API de Conversiones), Google Business Profile, Brevo</span></div>
+  </div>
+ </div>
+</section>
+
+<style>
+.foot{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;align-items:center}
+.foot h2{font-size:clamp(26px,3.2vw,36px)}
+.foot p{margin:8px 0 0;color:var(--soft)}
+.mail{font-weight:700;font-size:18px;overflow-wrap:anywhere}
+@media(max-width:700px){.foot{grid-template-columns:minmax(0,1fr)}}
+</style>
+<footer class="band" id="contacto">
+ <div class="wrap foot">
+  <div>
+   <h2>¿Quieres verlo funcionando?</h2>
+   <p>Te enseño cualquiera de estos sistemas en directo, en una llamada de 20 minutos.</p>
+   <p class="mail">Leandro17p@gmail.com</p>
+  </div>
+  <div class="links">
+   <a class="btn y" href="https://www.linkedin.com/in/leandro-pereira-ia">Escríbeme en LinkedIn</a>
+  </div>
+ </div>
+</footer>
+
+<script>
+{
+const own=[
+ {t:"Reseñas de Google con IA",i:"img/resenas.png",a:"Flujo de n8n de respuesta a reseñas de Google con IA y aprobación en Telegram",s:"Operativo",p:"Responder las reseñas de varios locales quitaba horas y muchas se quedaban sin contestar.",o:"Detecta cada reseña nueva, la IA redacta la respuesta según la nota y el local, llega a Telegram para aprobarla con un toque y se publica sola. Es el flujo más grande del sistema: 67 nodos, con control de duplicados y de errores de la API de Google.",k:["n8n","Claude","Gemini","Google Business Profile","Telegram"]},
+ {t:"DulceBot, agente de Meta Ads",i:"img/dulcebot.png",a:"Flujo de n8n del agente DulceBot con llamadas a herramientas",s:"Operativo",p:"Revisar las campañas cada día y decidir qué pausar o escalar.",o:"Agente en Telegram que consulta y gestiona las campañas por texto o audio y pide aprobación antes de cualquier cambio. Cada 72 horas analiza métricas y vídeos de los anuncios y envía un diagnóstico con tres acciones priorizadas.",k:["n8n","Claude","Gemini","API de Meta","Telegram"]},
+ {t:"Canela Rewards",i:"img/rewards.png",a:"Flujo de n8n de la API de Canela Rewards con Supabase y Google Wallet",s:"Operativo",p:"El local no tenía base de datos de clientes ni forma de hacer que volvieran.",o:"Ruleta con QR que capta el contacto, cupón con QR validado por el equipo con PIN para evitar fraude y tarjeta de sellos en Google Wallet. Incluye un flujo en el que el cliente sube la foto del ticket, la IA la lee y genera el cupón.",k:["n8n","Supabase","Google Wallet","Gemini Vision","Tally"]},
+ {t:"Email marketing autónomo",i:"img/email_mk.png",a:"Flujo de n8n del planificador y diseñador de correos con IA",s:"Operativo",p:"Mantener la comunicación con los clientes sin dedicarle horas cada semana.",o:"Unos 25 flujos y tres agentes de IA: planificador, diseñador y vigilante de rebotes y errores. Recordatorios de cupones, fidelización e informe semanal. Nada se envía sin aprobación humana.",k:["n8n","IA","Telegram"]},
+ {t:"Paneles de control",s:"Operativo",p:"Datos repartidos entre muchas herramientas y franquiciados sin visión clara.",o:"Un panel central, uno por franquiciado y uno para Panamá, con un asistente de IA integrado para consultar los datos en lenguaje natural.",k:["Supabase","React","IA"]},
+ {t:"Agente de voz",s:"Piloto",p:"Llamadas perdidas mientras el equipo está produciendo o atendiendo.",o:"Agente de voz en español con base de conocimiento de horarios, productos y alérgenos. Atiende consultas, toma pedidos y registra quejas. Se presenta como asistente virtual.",k:["Synthflow","n8n"]},
+ {t:"Predictor de ubicaciones",s:"Herramienta interna",p:"Elegir dónde abrir un local sin intuición ni corazonadas.",o:"Aplicación que puntúa 52 centros comerciales y 31 calles en cuatro niveles para decidir nuevas aperturas de la red.",k:["React","Datos"]},
+ {t:"Embudo de reservas de brunch",s:"Operativo",p:"Las reservas se creaban, pero los correos de confirmación no llegaban.",o:"Landing de reservas, campañas de Meta Ads con píxel y API de Conversiones, y correos de confirmación con dominio autenticado. Diagnostiqué la pérdida de visitas por velocidad de carga.",k:["WordPress","Meta Ads","Brevo"]}
+];
+const cli=[
+ {t:"Redivia, plataforma SaaS",s:"Pre-lanzamiento",p:"Los negocios locales no saben quién les compra, no contestan las reseñas, el equipo no se implica y el dueño no sabe qué funciona.",o:"Plataforma para varios negocios que convierte el sistema de Dulce Canela en producto. Empieza con una auditoría gratuita de la ficha de Google frente a la competencia, analizada con IA. En tienda: ruleta QR con consentimiento y tarjeta de sellos en Google Wallet, con canje por PIN de cada empleado para saber quién atendió. Después: correos automáticos con cupón que miden si el cliente vuelve, respuestas a reseñas con IA (las de 4-5★ salen solas, las de 1-3★ esperan aprobación), ranking del equipo y panel con informe semanal de IA con 3 acciones. Cada negocio solo ve sus datos (seguridad a nivel de fila) y la IA redacta, pero las cifras salen siempre de la base de datos. Las piezas ya funcionan en Dulce Canela; faltan el panel final y el cobro.",k:["n8n","Supabase","Claude","Google Business Profile","Google Wallet","Google Maps"]},
+ {t:"Paquete NelumIA",s:"Operativo",p:"Negocios locales que no captan datos de sus clientes ni consiguen que vuelvan.",o:"Captación con ruleta QR, cupones, tarjeta de sellos, correos automáticos y reseñas con IA. Implantado en una franquicia en Panamá, con cuota mensual de mantenimiento.",k:["n8n","Supabase","IA"]},
+ {t:"Plataforma para asesorías",s:"Piloto",p:"Técnicos que pasan horas metiendo facturas y respondiendo dudas repetidas.",o:"Agente contable que lee facturas, agentes para las áreas laboral y contable-fiscal y una web bilingüe de 28 páginas. La IA prepara y el técnico revisa.",k:["n8n","Claude","OCR"]},
+ {t:"Bot inmobiliario",s:"Piloto",p:"Contactos de compradores que llegan a cualquier hora y se enfrían.",o:"Bot de WhatsApp que atiende, capta y califica a compradores interesados antes de pasarlos a una persona.",k:["n8n","WhatsApp","IA"]}
+];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const card=d=>`<article class="card"><div class="head"><h3>${esc(d.t)}</h3><span class="st${d.s==="Operativo"?" live":""}">${esc(d.s)}</span></div>${d.i?`<a class="shot" href="${d.i}" target="_blank" rel="noopener"><img src="${d.i}" alt="${esc(d.a)}" loading="lazy"><span>Ver captura completa</span></a>`:""}<p><b>Problema.</b> ${esc(d.p)}</p><p><b>Solución.</b> ${esc(d.o)}</p><div class="tags">${d.k.map(x=>`<span>${esc(x)}</span>`).join("")}</div></article>`;
+document.getElementById("own").innerHTML=own.map(card).join("");
+document.getElementById("cli").innerHTML=cli.map(card).join("");
+
+const ins=["Reseña de Google","Comentario en redes","Llamada de cliente","Foto de ticket","Campaña de Meta Ads"];
+const outs=["Respuesta publicada","Mensaje y cupón","Pedido apuntado","Informe y acciones"];
+const mid=[{t:"n8n",s:"160+ flujos"},{t:"IA",s:"Claude · Gemini"},{t:"Apruebas tú",s:"en Telegram",y:1}];
+const s=document.getElementById("svg");
+const box=(x,y,w,h,t,sub,y1)=>{
+ const f=y1?"var(--y)":"var(--bg)",st=y1?"var(--y)":"var(--ink)",tc=y1?"fill:#111":"";
+ return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" stroke="${st}" stroke-width="1.5"/>`+
+ (sub?`<text class="k" x="${x+w/2}" y="${y+h/2-4}" text-anchor="middle" style="${tc}">${t}</text><text x="${x+w/2}" y="${y+h/2+15}" text-anchor="middle" style="${tc}">${sub}</text>`
+ :`<text x="${x+w/2}" y="${y+h/2+5}" text-anchor="middle" style="${tc}">${t}</text>`);
+};
+const line=(x1,y1,x2,y2)=>`<path d="M${x1},${y1} C${(x1+x2)/2},${y1} ${(x1+x2)/2},${y2} ${x2},${y2}" fill="none" stroke="var(--soft)" stroke-width="1.3"/>`;
+const vline=(x1,y1,x2,y2)=>`<path d="M${x1},${y1} C${x1},${(y1+y2)/2} ${x2},${(y1+y2)/2} ${x2},${y2}" fill="none" stroke="var(--soft)" stroke-width="1.3"/>`;
+const draw=()=>{
+ const W=s.clientWidth,H=s.clientHeight;let g="";
+ if(W>=700){
+  const gap=Math.max(28,W*.04),cw=(W-gap*4)/5,bh=48;
+  const xs=[0,1,2,3,4].map(i=>i*(cw+gap));
+  const yIn=i=>{const sp=(H-bh)/(ins.length-1);return i*sp};
+  const yOut=i=>{const sp=(H-bh)/(outs.length-1);return i*sp};
+  const ym=(H-64)/2;
+  ins.forEach((t,i)=>{g+=line(xs[0]+cw,yIn(i)+bh/2,xs[1],H/2)});
+  g+=line(xs[1]+cw,H/2,xs[2],H/2)+line(xs[2]+cw,H/2,xs[3],H/2);
+  outs.forEach((t,i)=>{g+=line(xs[3]+cw,H/2,xs[4],yOut(i)+bh/2)});
+  ins.forEach((t,i)=>{g+=box(xs[0],yIn(i),cw,bh,t)});
+  mid.forEach((m,i)=>{g+=box(xs[1+i],ym,cw,64,m.t,m.s,m.y)});
+  outs.forEach((t,i)=>{g+=box(xs[4],yOut(i),cw,bh,t)});
+ }else{
+  const cols=2,gx=12,bw=(W-gx)/cols,bh=44,gy=10;
+  let y=0;
+  const grid=(arr)=>{const top=y;arr.forEach((t,i)=>{const c=i%cols,r=Math.floor(i/cols);g+=box(c*(bw+gx),top+r*(bh+gy),bw,bh,t)});y=top+Math.ceil(arr.length/cols)*(bh+gy)-gy;};
+  grid(ins);
+  const mw=Math.min(W,320),mx=(W-mw)/2;
+  mid.forEach(m=>{const y0=y;y+=40;g+=vline(W/2,y0,W/2,y);g+=box(mx,y,mw,60,m.t,m.s,m.y);y+=60;});
+  const y0=y;y+=40;g+=vline(W/2,y0,W/2,y);
+  grid(outs);
+ }
+ s.setAttribute("viewBox",`0 0 ${W} ${H}`);s.innerHTML=g;
+};
+const ro=new ResizeObserver(draw);ro.observe(s);
+}
+</script>
+</body>
+</html>
