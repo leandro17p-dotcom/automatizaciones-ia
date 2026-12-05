@@ -908,7 +908,7 @@
             {
               "id": "cfg-account-id",
               "name": "accountId",
-              "value": "1055571+34 600 000 00094",
+              "value": "{{ACCOUNT_ID}}",
               "type": "string"
             },
             {
@@ -937,7 +937,7 @@
             {
               "id": "cfgA-account-id",
               "name": "accountId",
-              "value": "1055571+34 600 000 00094",
+              "value": "{{ACCOUNT_ID}}",
               "type": "string"
             },
             {
