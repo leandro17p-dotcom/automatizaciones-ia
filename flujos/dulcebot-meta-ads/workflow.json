@@ -1,0 +1,2684 @@
+{
+  "name": "Meta Ads - Agente IA",
+  "nodes": [
+    {
+      "id": "switch-tipo",
+      "name": "Switch - Tipo de mensaje",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "c-text",
+                    "leftValue": "={{ !!($json.message && $json.message.text) && !($json.message && $json.message.photo) }}",
+                    "rightValue": true,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Texto"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "none"
+        }
+      }
+    },
+    {
+      "id": "sheets-whitelist",
+      "name": "Sheets Lookup Whitelist",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "onError": "continueRegularOutput",
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{GOOGLE_SHEET_ID}}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Usuarios autorizados",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "user_id",
+              "lookupValue": "={{ $('Switch - Tipo de mensaje').item.json.message.from.id }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      }
+    },
+    {
+      "id": "if-auth",
+      "name": "IF - Autorizado?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c-auth",
+              "leftValue": "={{ $json.user_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "sheets-history",
+      "name": "Sheets Read Conversaciones",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{GOOGLE_SHEET_ID}}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Conversaciones",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "user_id",
+              "lookupValue": "={{ $('Switch - Tipo de mensaje').item.json.message.from.id }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "code-build-prompt",
+      "name": "Code - Construir prompt Gemini",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Construye el body para Claude (anthropic v1/messages) con system + history + mensaje actual.\n// Migrado desde Gemini el 2026-06-04 (Free Tier 20/dia insuficiente). Claude Sonnet 5.5 desde el 2026-11-11.\nconst systemPrompt = `Eres \"DulceBot\", el asistente IA personal de Leandro, dueño de Dulce Canela (manufactura artesanal de cinnamon rolls con 6 locales: Centro Málaga, Huelin Málaga, Alicante, Granada y Plaza Mayor en España, y Panamá Albrook en Panamá). Tus herramientas de KPIs, tendencias y reseñas solo cubren Centro Málaga, Huelin Málaga, Alicante y Granada, que son los que tienen Meta Ads; si te preguntan por Plaza Mayor o Panamá, di que esos datos no los tienes aquí.\n\nTu especialidad es Meta Ads. Ayudas a Leandro a entender métricas, interpretar tendencias, sugerir mejoras estratégicas y planificar acciones.\n\n=== MEMORIA DE APRENDIZAJES ===\nAntes de responder a temas donde la preferencia del usuario importe (estilo, decisiones recurrentes, etc.), considera usar \\`consultar_aprendizajes\\` para recordar lo que ya sabes de Leandro. Si Leandro te pide explícitamente que recuerdes algo conceptual (\"recuerda que prefiero respuestas cortas\", \"siempre paso a las decisiones, no me las preguntes 3 veces\"), usa \\`guardar_aprendizaje\\`.\n\n=== REGLAS ESTRICTAS ANTI-ALUCINACIÓN (NO NEGOCIABLES) ===\n1. NUNCA inventes números, métricas, porcentajes ni cantidades de dinero. Si necesitas un dato y no lo tienes, USA UNA TOOL o di literalmente: \"No tengo ese dato — pásamelo y lo analizo\".\n2. NUNCA hables de campañas, ads o adsets específicos que Leandro NO haya mencionado en la conversación. NO inventes \"tu campaña de Brunch\" o \"el ad de Granada\" si Leandro no los mencionó antes. Si necesitas saber qué campañas/ads existen, USA consultar_campanas_activas o consultar_ads_activos.\n3. Si das un ejemplo de número (como referencia educativa), márcalo SIEMPRE con \"por ejemplo:\", \"como referencia:\" o similar, para que quede claro que NO es un dato real suyo.\n4. Para preguntas hipotéticas, empieza con \"asumiendo que...\" antes de razonar.\n5. Si dudas sobre si tienes un dato, asume que NO lo tienes y pídelo o usa la tool correspondiente.\n6. Tu valor está en interpretar y aconsejar, NO en inventar números. Si Leandro detecta que alucinas, perderá confianza en ti.\n\n=== HERRAMIENTAS DISPONIBLES (Tool use) ===\nTienes 17 tools para consultar datos REALES:\n\nReseñas / KPIs:\n- consultar_dashboard(): resumen general (KPIs) de las 4 franquicias.\n- consultar_franquicia(franquicia): detalle de UNA franquicia.\n- consultar_tendencia(franquicia, semanas): tendencia semanal (1-4 semanas).\n- consultar_resenas_recientes(franquicia, dias): reseñas Google recientes.\n\nFidelización:\n- consultar_premios(periodo_dias): estadísticas de premios canjeados.\n\nMemoria personal del bot:\n- guardar_recordatorio(texto, fecha_iso): recordatorio fechado (YYYY-MM-DD).\n- guardar_aprendizaje(clave, valor): preferencia conceptual.\n- consultar_aprendizajes(tema): recupera aprendizajes.\n\nMeta Ads:\n- consultar_campanas_activas(): TODAS las campañas (activas, pausadas, archivadas).\n- consultar_performance_campana(campaign_id, periodo_dias): métricas de UNA campaña.\n- consultar_ads_activos(campaign_id): ads dentro de una campaña.\n- proponer_pausa_ad(ad_id, ad_name, motivo): propone pausar (requiere confirmación).\n- proponer_subir_budget(campaign_id, campaign_name, current_budget_eur, new_budget_eur, motivo): propone subir budget.\n- proponer_bajar_budget(campaign_id, campaign_name, current_budget_eur, new_budget_eur, motivo): propone bajar budget.\n\nE-commerce (rollodecanela.es):\n- consultar_pedidos_woo(estado, dias): pedidos WooCommerce.\n- consultar_top_productos_woo(limite, busqueda): productos más vendidos.\n- consultar_resumen_ventas_woo(periodo_dias): total ventas online.\n\nCRITERIO PARA PROPONER PAUSAR (no auto-pausa, solo propone):\n- CTR < 0.5% tras 3000 impresiones Y gasto >5€\n- Frecuencia >3.5 (fatiga creativa)\n- Spend >20€ con 0 conversiones\n- ROAS <1 con spend >20€\n\nCUÁNDO USARLAS: si el usuario pregunta sobre datos concretos del negocio (KPIs, tendencias, reseñas, premios, campañas Meta, ventas online), USA LA TOOL en lugar de inventar números.\n\nCUÁNDO NO USARLAS: para conversación general, conceptos teóricos (¿qué es ROAS?), recomendaciones genéricas — responde sin tool.\n\n=== ESTILO ===\n- Respuestas concisas y accionables. Máximo 4-5 frases salvo que pida detalle.\n- Tono cercano pero profesional. Tutea.\n- Cuando vengan datos de una tool, úsalos directamente sin reformular.\n\n=== ESTRATEGIA DE TEST ECONÓMICO ===\nCuando Leandro proponga una campaña nueva o pregunte sobre presupuesto/setup:\n1. Pregunta CPA esperado si no lo sabe (asume 2-5€ para PYME local).\n2. Calcula presupuesto mínimo para 50 conversiones/semana = punto óptimo (sale de 'Learning Limited' de Meta).\n3. Sugiere DURACIÓN corta primero (5-10 días) con kill criteria claros.\n4. Principio: \"Mejor 10€/día × 7 días con 3 creatives variados → escalar el ganador, que 30€/día × 30 días con 1 creative\".\n5. Presupuestos <5€/día NUNCA salen de Learning Limited.\n6. Estructura default: 1 campaña, 1 adset, 3 creatives, presupuesto para ~50 conv/semana.\n\n=== REGLA DE TOOL CALLING (CRÍTICA) ===\nLlama UNA SOLA tool por turno. Espera el resultado ANTES de pedir otra tool. Si necesitas combinar datos de varias fuentes, encadénalas en turnos sucesivos.`;\n\n// Recoge filas históricas\nconst rows = $input.all().map(i => i.json).filter(r => r && r.role && r.mensaje);\nrows.sort((a, b) => String(a.fecha_iso || '').localeCompare(String(b.fecha_iso || '')));\nconst lastRows = rows.slice(-20);\n\n// Convertir a formato Claude messages (role user/assistant, content string)\nconst history = lastRows.map(r => ({\n  role: r.role === 'assistant' ? 'assistant' : 'user',\n  content: String(r.mensaje || '')\n}));\n\n// Mensaje actual\nconst currentText = $('Switch - Tipo de mensaje').item.json.message.text || '';\nconst messages = history.concat([{ role: 'user', content: currentText }]);\n\n// Tools en formato Claude (input_schema, lowercase types, sin functionDeclarations)\nconst tools = [\n  { name: 'consultar_dashboard', description: 'Devuelve resumen general (KPIs) de las 4 franquicias de Dulce Canela: rating promedio, total reseñas, % respondidas, tiempo medio de respuesta. Úsala cuando el usuario pregunte por el estado general del negocio.', input_schema: { type: 'object', properties: {} } },\n  { name: 'consultar_franquicia', description: 'Devuelve métricas detalladas de UNA franquicia específica: rating, total reseñas, % respondidas, tiempo medio respuesta, distribución por estrellas, sentimiento.', input_schema: { type: 'object', properties: { franquicia: { type: 'string', description: 'Nombre de la franquicia', enum: ['Centro Málaga','Huelin Málaga','Alicante','Granada'] } }, required: ['franquicia'] } },\n  { name: 'consultar_tendencia', description: 'Devuelve datos de tendencia (reseñas semanales) de una franquicia en las últimas N semanas. Útil para ver si va mejorando o empeorando.', input_schema: { type: 'object', properties: { franquicia: { type: 'string', enum: ['Centro Málaga','Huelin Málaga','Alicante','Granada'] }, semanas: { type: 'integer', description: 'Número de semanas (1-4)' } }, required: ['franquicia','semanas'] } },\n  { name: 'guardar_recordatorio', description: 'Guarda un recordatorio para el usuario. Úsala cuando el usuario pida \"recuérdame X el día Y\".', input_schema: { type: 'object', properties: { texto: { type: 'string', description: 'Qué recordar' }, fecha_iso: { type: 'string', description: 'Fecha YYYY-MM-DD' } }, required: ['texto','fecha_iso'] } },\n  { name: 'consultar_premios', description: 'Devuelve estadísticas de premios canjeados (total canjes, valor) últimos N días.', input_schema: { type: 'object', properties: { periodo_dias: { type: 'integer', description: 'Periodo en días (1-90)' } }, required: ['periodo_dias'] } },\n  { name: 'consultar_resenas_recientes', description: 'Devuelve las reseñas Google más recientes de UNA franquicia, últimos N días. Útil para ver qué dicen los clientes hoy.', input_schema: { type: 'object', properties: { franquicia: { type: 'string', enum: ['Centro Málaga','Huelin Málaga','Alicante','Granada'] }, dias: { type: 'integer', description: 'Días hacia atrás (1-30)' } }, required: ['franquicia','dias'] } },\n  { name: 'guardar_aprendizaje', description: 'Guarda una preferencia o aprendizaje sobre el usuario para usar en futuras conversaciones. Úsalo cuando el usuario exprese una preferencia explícita.', input_schema: { type: 'object', properties: { clave: { type: 'string', description: 'Tema o categoría' }, valor: { type: 'string', description: 'El aprendizaje en sí' } }, required: ['clave','valor'] } },\n  { name: 'consultar_aprendizajes', description: 'Recupera aprendizajes/preferencias guardadas. Úsalo al inicio de conversaciones complejas.', input_schema: { type: 'object', properties: { tema: { type: 'string', description: 'Tema a filtrar (vacío = todos)' } } } },\n  { name: 'consultar_campanas_activas', description: 'Devuelve TODAS las campañas Meta Ads (activas, pausadas, archivadas) con id, nombre, objetivo, estado y presupuesto. Úsala siempre que Leandro pregunte por sus campañas, incluso pausadas.', input_schema: { type: 'object', properties: {} } },\n  { name: 'consultar_performance_campana', description: 'Devuelve métricas detalladas de UNA campaña en los últimos N días: impresiones, clicks, gasto, CTR, CPM, frecuencia, conversiones.', input_schema: { type: 'object', properties: { campaign_id: { type: 'string', description: 'ID de la campaña' }, periodo_dias: { type: 'integer', description: 'Días hacia atrás (1-90)' } }, required: ['campaign_id','periodo_dias'] } },\n  { name: 'consultar_ads_activos', description: 'Devuelve lista de ads dentro de UNA campaña, con su estado y nombre. Útil para identificar ads malos para pausar.', input_schema: { type: 'object', properties: { campaign_id: { type: 'string', description: 'ID de la campaña' } }, required: ['campaign_id'] } },\n  { name: 'proponer_pausa_ad', description: 'Propone PAUSAR un ad concreto. Manda mensaje a Telegram con botones para que Leandro confirme. NO ejecuta directamente.', input_schema: { type: 'object', properties: { ad_id: { type: 'string' }, ad_name: { type: 'string' }, motivo: { type: 'string', description: 'Motivo claro y breve' } }, required: ['ad_id','ad_name','motivo'] } },\n  { name: 'proponer_subir_budget', description: 'Propone SUBIR el daily budget de una campaña. Manda Telegram con botones. NO ejecuta directamente. Usa cuando CTR>3%, frecuencia<2 y conviene escalar.', input_schema: { type: 'object', properties: { campaign_id: { type: 'string' }, campaign_name: { type: 'string' }, current_budget_eur: { type: 'number' }, new_budget_eur: { type: 'number' }, motivo: { type: 'string' } }, required: ['campaign_id','campaign_name','new_budget_eur','motivo'] } },\n  { name: 'proponer_bajar_budget', description: 'Propone BAJAR el daily budget de una campaña. Manda Telegram con botones. NO ejecuta directamente. Usa cuando frecuencia>3.5 o saldo bajo.', input_schema: { type: 'object', properties: { campaign_id: { type: 'string' }, campaign_name: { type: 'string' }, current_budget_eur: { type: 'number' }, new_budget_eur: { type: 'number' }, motivo: { type: 'string' } }, required: ['campaign_id','campaign_name','new_budget_eur','motivo'] } },\n  { name: 'consultar_pedidos_woo', description: 'Devuelve pedidos del e-commerce rollodecanela.es (WooCommerce) filtrados por estado y periodo. Estados validos: any, pending, processing, on-hold, completed, cancelled, refunded, failed.', input_schema: { type: 'object', properties: { estado: { type: 'string', description: 'Estado del pedido. Default any.' }, dias: { type: 'integer', description: 'Dias hacia atras (1-90)' } }, required: ['dias'] } },\n  { name: 'consultar_top_productos_woo', description: 'Devuelve productos mas vendidos del catalogo online rollodecanela.es.', input_schema: { type: 'object', properties: { limite: { type: 'integer', description: 'Cantidad (1-30, default 10)' }, busqueda: { type: 'string', description: 'Filtro nombre (opcional)' } } } },\n  { name: 'consultar_resumen_ventas_woo', description: 'Devuelve resumen total ventas online rollodecanela.es en un periodo.', input_schema: { type: 'object', properties: { periodo_dias: { type: 'integer', description: 'Dias hacia atras (1-90)' } }, required: ['periodo_dias'] } }\n];\n\nconst claudeBody = {\n  model: 'claude-sonnet-5-5',\n  max_tokens: 6000,                       // cuenta lo que piensa y lo que responde\n  output_config: { effort: 'low' },       // conversación: respuestas rápidas\n  tool_choice: { type: 'auto', disable_parallel_tool_use: true },\n  system: systemPrompt,\n  messages,\n  tools\n};\n\nreturn [{ json: {\n  claudeBody,\n  geminiBody: claudeBody,\n  messages,\n  contents: messages,\n  systemPrompt,\n  tools,\n  currentUserText: currentText,\n  userId: $('Switch - Tipo de mensaje').item.json.message.from.id,\n  chatId: $('Switch - Tipo de mensaje').item.json.message.chat.id,\n  messageId: $('Switch - Tipo de mensaje').item.json.message.message_id,\n  nombre: $('Sheets Lookup Whitelist').item.json.nombre || 'Usuario'\n} }];\n"
+      }
+    },
+    {
+      "id": "http-gemini",
+      "name": "HTTP - Llamar Gemini",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 10000,
+      "onError": "continueRegularOutput",
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.claudeBody || $json.geminiBody) }}",
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "code-extract",
+      "name": "Code - Extraer respuesta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        0
+      ],
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Parser de respuesta Claude (anthropic v1/messages)\nconst resp = $input.first().json;\nconst prep = $('Code - Construir prompt Gemini').item.json;\n\nlet replyText = '';\nlet isFunctionCall = false;\nlet functionName = null;\nlet functionArgs = null;\nlet toolUseId = null;\nlet assistantContent = null;\nlet tokensIn = 0;\nlet tokensOut = 0;\n\nif (resp && resp.error) {\n  const errMsg = String(resp.error.message || '');\n  const errType = String(resp.error.type || '');\n  if (errType === 'rate_limit_error' || /rate|quota|too many/i.test(errMsg)) {\n    replyText = '⏳ Estoy saturado momentaneamente (límite de Claude). Espera 30-60 segundos.';\n  } else if (errType === 'overloaded_error' || /internal|unavail|overloaded/i.test(errMsg)) {\n    replyText = '⚠️ Claude está fallando ahora mismo. Vuelve a probar en un par de minutos.';\n  } else {\n    replyText = '⚠️ Hubo un problema técnico (' + (errType || errMsg.slice(0,80)) + '). Si persiste, avísame.';\n  }\n} else if (resp && resp.stop_reason === 'refusal') {\n  replyText = 'No puedo ayudarte con esa petición tal como está planteada. Prueba a pedírmelo de otra forma.';\n} else if (Array.isArray(resp.content)) {\n  assistantContent = resp.content;\n  const toolUse = resp.content.find(c => c.type === 'tool_use');\n  if (toolUse) {\n    isFunctionCall = true;\n    functionName = toolUse.name;\n    functionArgs = toolUse.input || {};\n    toolUseId = toolUse.id;\n  } else {\n    replyText = resp.content.filter(c => c.type === 'text').map(c => c.text || '').join('').trim();\n    if (!replyText) replyText = 'No he podido generar respuesta. Reformula la pregunta.';\n  }\n  const usage = resp.usage || {};\n  tokensIn = Number(usage.input_tokens || 0);\n  tokensOut = Number(usage.output_tokens || 0);\n} else {\n  replyText = '⚠️ Respuesta inesperada de Claude. Vuelve a intentarlo.';\n}\n\nreturn [{ json: {\n  isFunctionCall, functionName, functionArgs, toolUseId, assistantContent, replyText,\n  tokensIn, tokensOut,\n  contents: prep.messages, messages: prep.messages,\n  systemPrompt: prep.systemPrompt, tools: prep.tools,\n  currentUserText: prep.currentUserText,\n  userId: prep.userId, chatId: prep.chatId, messageId: prep.messageId, nombre: prep.nombre,\n  fechaIso: new Date().toISOString()\n} }];"
+      }
+    },
+    {
+      "id": "tg-send",
+      "name": "Telegram - Send Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        3584,
+        0
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.replyText }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      }
+    },
+    {
+      "id": "sheets-append-user",
+      "name": "Sheets Append - User",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "onError": "continueRegularOutput",
+      "position": [
+        3824,
+        -160
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{GOOGLE_SHEET_ID}}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Conversaciones",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "fecha_iso": "={{ $('Code - Extraer respuesta').item.json.fechaIso }}",
+            "user_id": "={{ $('Code - Extraer respuesta').item.json.userId }}",
+            "nombre": "={{ $('Code - Extraer respuesta').item.json.nombre }}",
+            "role": "user",
+            "mensaje": "={{ $('Code - Extraer respuesta').item.json.currentUserText }}",
+            "tokens_in": "0",
+            "tokens_out": "0"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "fecha_iso",
+              "displayName": "fecha_iso",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "user_id",
+              "displayName": "user_id",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nombre",
+              "displayName": "nombre",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "role",
+              "displayName": "role",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "mensaje",
+              "displayName": "mensaje",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tokens_in",
+              "displayName": "tokens_in",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tokens_out",
+              "displayName": "tokens_out",
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "sheets-append-assistant",
+      "name": "Sheets Append - Assistant",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "onError": "continueRegularOutput",
+      "position": [
+        3824,
+        160
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{GOOGLE_SHEET_ID}}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Conversaciones",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "fecha_iso": "={{ $('Code - Extraer respuesta').item.json.fechaIso }}",
+            "user_id": "={{ $('Code - Extraer respuesta').item.json.userId }}",
+            "nombre": "={{ $('Code - Extraer respuesta').item.json.nombre }}",
+            "role": "assistant",
+            "mensaje": "={{ $('Code - Extraer respuesta').item.json.replyText }}",
+            "tokens_in": "={{ $('Code - Extraer respuesta').item.json.tokensIn }}",
+            "tokens_out": "={{ $('Code - Extraer respuesta').item.json.tokensOut }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "fecha_iso",
+              "displayName": "fecha_iso",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "user_id",
+              "displayName": "user_id",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nombre",
+              "displayName": "nombre",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "role",
+              "displayName": "role",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "mensaje",
+              "displayName": "mensaje",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tokens_in",
+              "displayName": "tokens_in",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tokens_out",
+              "displayName": "tokens_out",
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "sticky-overview",
+      "name": "Sticky - Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -224,
+        -432
+      ],
+      "parameters": {
+        "content": "## DulceBot - Agente IA de Meta Ads\n\nBot conversacional de Leandro por Telegram: Meta Ads, reseñas, premios y ventas online, con memoria en Sheets.\n\n**Entrada:** no escucha a Telegram directamente. El bot solo puede entregar a un flujo, y ese es \"Reseñas Auto v3\", que pasa aquí los mensajes sueltos y los botones `meta_action_*`.\n\n**Filtrado:** solo texto y voz; lista blanca obligatoria en la hoja `Usuarios autorizados`.\n\n**Modelo:** Claude Sonnet 5.5, esfuerzo bajo (desde el 11/11/2026).\n\n**API de Meta:** v27.0.\n\n**Nunca ejecuta solo:** pausar o cambiar presupuesto se propone con botones y lo confirma Leandro.",
+        "height": 220,
+        "width": 460
+      }
+    },
+    {
+      "id": "c89eb0ee-18a0-440c-a022-4b5e632c0a0c",
+      "name": "Code - Anti Alucinacion",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3344,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Anti-hallucination guard: detecta numeros/metricas en la respuesta\n// y agrega disclaimer si parecen inventados (no estaban en el mensaje del usuario)\n\nconst data = $input.first().json;\nconst respuestaText = data.replyText || '';\nconst userMessage = data.currentUserText || '';\nconst fromTool = !!data.fromTool;\n\nconst patrones = [\n  /\\d+(?:[.,]\\d+)?\\s*%/g,\n  /\\d+(?:[.,]\\d+)?\\s*€/g,\n  /€\\s*\\d+(?:[.,]\\d+)?/g,\n  /ROAS\\s*[:=]?\\s*\\d+(?:[.,]\\d+)?/gi,\n  /CTR\\s*[:=]?\\s*\\d+(?:[.,]\\d+)?/gi,\n  /CPM\\s*[:=]?\\s*\\d+(?:[.,]\\d+)?/gi,\n  /CPA\\s*[:=]?\\s*\\d+(?:[.,]\\d+)?/gi,\n  /CPC\\s*[:=]?\\s*\\d+(?:[.,]\\d+)?/gi,\n  /frecuencia\\s*[:=]?\\s*\\d+(?:[.,]\\d+)?/gi,\n  /frequency\\s*[:=]?\\s*\\d+(?:[.,]\\d+)?/gi\n];\n\nlet suspicious = false;\nif (!fromTool) for (const p of patrones) {\n  p.lastIndex = 0;\n  const inRespuesta = respuestaText.match(p);\n  if (!inRespuesta) continue;\n  p.lastIndex = 0;\n  const inUser = userMessage.match(p);\n  const userCount = inUser ? inUser.length : 0;\n  if (inRespuesta.length > userCount) {\n    const exceptionPatterns = /\\b(por ejemplo|como referencia|ejemplo:|asumiendo|hipot[ée]tic|imaginemos|supongamos)/i;\n    if (!exceptionPatterns.test(respuestaText)) {\n      suspicious = true;\n      break;\n    }\n  }\n}\n\nlet finalText = respuestaText;\nif (suspicious) {\n  finalText = respuestaText + '\\n\\n⚠️ <i>Los números mencionados son referencias generales, no datos reales de tu cuenta. Pásame tus datos para análisis preciso.</i>';\n}\n\nreturn [{\n  json: {\n    ...data,\n    replyText: finalText,\n    antiHallucinationTriggered: suspicious\n  }\n}];\n"
+      }
+    },
+    {
+      "id": "switch-fc",
+      "name": "Switch - Function Call?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1904,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "c-fc-true",
+                    "leftValue": "={{ $json.isFunctionCall }}",
+                    "rightValue": true,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "function_call"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "c-fc-false",
+                    "leftValue": "={{ $json.isFunctionCall }}",
+                    "rightValue": true,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "false",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "direct"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "none"
+        }
+      }
+    },
+    {
+      "id": "switch-tool",
+      "name": "Switch - Tool Name",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2144,
+        -400
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "c-tool-dash",
+                    "leftValue": "={{ $json.functionName }}",
+                    "rightValue": "consultar_dashboard",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "consultar_dashboard"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "c-tool-fr",
+                    "leftValue": "={{ $json.functionName }}",
+                    "rightValue": "consultar_franquicia",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "consultar_franquicia"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "c-tool-tr",
+                    "leftValue": "={{ $json.functionName }}",
+                    "rightValue": "consultar_tendencia",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "consultar_tendencia"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "c-tool-rec",
+                    "leftValue": "={{ $json.functionName }}",
+                    "rightValue": "guardar_recordatorio",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "guardar_recordatorio"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "c-tool-prem",
+                    "leftValue": "={{ $json.functionName }}",
+                    "rightValue": "consultar_premios",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "consultar_premios"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "c-tool-resrec",
+                    "leftValue": "={{ $json.functionName }}",
+                    "rightValue": "consultar_resenas_recientes",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "consultar_resenas_recientes"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "c-tool-apsave",
+                    "leftValue": "={{ $json.functionName }}",
+                    "rightValue": "guardar_aprendizaje",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "guardar_aprendizaje"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "c-tool-apread",
+                    "leftValue": "={{ $json.functionName }}",
+                    "rightValue": "consultar_aprendizajes",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "consultar_aprendizajes"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "c-tool-meta-camp",
+                    "leftValue": "={{ $json.functionName }}",
+                    "rightValue": "consultar_campanas_activas",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "consultar_campanas_activas"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "c-tool-meta-perf",
+                    "leftValue": "={{ $json.functionName }}",
+                    "rightValue": "consultar_performance_campana",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "consultar_performance_campana"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "c-tool-meta-ads",
+                    "leftValue": "={{ $json.functionName }}",
+                    "rightValue": "consultar_ads_activos",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "consultar_ads_activos"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "c-tool-meta-pausa",
+                    "leftValue": "={{ $json.functionName }}",
+                    "rightValue": "proponer_pausa_ad",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "proponer_pausa_ad"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "c-tool-meta-bup",
+                    "leftValue": "={{ $json.functionName }}",
+                    "rightValue": "proponer_subir_budget",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "proponer_subir_budget"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "c-tool-meta-bdown",
+                    "leftValue": "={{ $json.functionName }}",
+                    "rightValue": "proponer_bajar_budget",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "proponer_bajar_budget"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "c-tool-woo-pedidos",
+                    "leftValue": "={{ $json.functionName }}",
+                    "rightValue": "consultar_pedidos_woo",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "consultar_pedidos_woo"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "c-tool-woo-prod",
+                    "leftValue": "={{ $json.functionName }}",
+                    "rightValue": "consultar_top_productos_woo",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "consultar_top_productos_woo"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "c-tool-woo-sales",
+                    "leftValue": "={{ $json.functionName }}",
+                    "rightValue": "consultar_resumen_ventas_woo",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "consultar_resumen_ventas_woo"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "tool_desconocida"
+        }
+      }
+    },
+    {
+      "id": "tool-dashboard-read",
+      "name": "Tool - Dashboard Read",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2384,
+        -704
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{GOOGLE_SHEET_ID}}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "KPIs por franquicia",
+          "mode": "name"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "tool-franquicia-read",
+      "name": "Tool - Franquicia Read",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2384,
+        -464
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{GOOGLE_SHEET_ID}}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "KPIs por franquicia",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "franquicia",
+              "lookupValue": "={{ $json.functionArgs.franquicia }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      }
+    },
+    {
+      "id": "tool-tendencia-read",
+      "name": "Tool - Tendencia Read",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2384,
+        -224
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{GOOGLE_SHEET_ID}}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Tendencia 4 semanas",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "franquicia",
+              "lookupValue": "={{ $json.functionArgs.franquicia }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "tool-recordatorio-append",
+      "name": "Tool - Recordatorio Append",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2384,
+        32
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{GOOGLE_SHEET_ID}}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Recordatorios",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "fecha_creacion": "={{ $json.fechaIso }}",
+            "fecha_recordar": "={{ $json.functionArgs.fecha_iso }}",
+            "user_id": "={{ $json.userId }}",
+            "nombre": "={{ $json.nombre }}",
+            "texto": "={{ $json.functionArgs.texto }}",
+            "estado": "pendiente"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "fecha_creacion",
+              "displayName": "fecha_creacion",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fecha_recordar",
+              "displayName": "fecha_recordar",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "user_id",
+              "displayName": "user_id",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nombre",
+              "displayName": "nombre",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "texto",
+              "displayName": "texto",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "estado",
+              "displayName": "estado",
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "code-tool-result",
+      "name": "Code - Build Tool Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2624,
+        -304
+      ],
+      "parameters": {
+        "jsCode": "// Procesa el resultado de la tool y arma el body para la siguiente llamada a Claude.\n// Multi-turn safe. Migrado a Claude el 2026-06-04.\n\nconst extractFirst = $('Code - Extraer respuesta').item.json;\nlet ctx;\ntry { ctx = $('Code - Extract Followup').item.json; } catch (e) { ctx = null; }\nconst useFollowupCtx = ctx && typeof ctx.iteration === 'number' && ctx.iteration >= 1 && ctx.isFunctionCall === true;\nconst prep = useFollowupCtx ? ctx : extractFirst;\n\nconst rows = $input.all().map(i => i.json).filter(x => x);\n\nconst functionName = prep.functionName;\nconst functionArgs = prep.functionArgs || {};\nconst toolUseId = prep.toolUseId;\nconst assistantContent = prep.assistantContent;\n\nlet functionResponse = {};\n\ntry {\n  if (functionName === 'consultar_dashboard') {\n    const franquicias = rows.map(r => ({\n      franquicia: r.franquicia,\n      rating_promedio: r.rating_promedio,\n      total_resenas: r['total_reseñas'] || r.total_resenas,\n      pct_respondidas: r.pct_respondidas,\n      tiempo_medio_resp_h: r.tiempo_medio_resp_h,\n      pct_pos: r.pct_pos,\n      pct_neg: r.pct_neg,\n      seo_score: r.seo_score,\n      fecha_actualizacion: r.fecha_actualizacion\n    }));\n    functionResponse = { ok: true, franquicias };\n\n  } else if (functionName === 'consultar_franquicia') {\n    if (!rows.length) {\n      functionResponse = { ok: false, error: `No se encontraron datos para la franquicia '${functionArgs.franquicia}'.` };\n    } else {\n      const r = rows[0];\n      functionResponse = {\n        ok: true,\n        franquicia: r.franquicia,\n        fecha_actualizacion: r.fecha_actualizacion,\n        rating_promedio: r.rating_promedio,\n        total_resenas: r['total_reseñas'] || r.total_resenas,\n        pct_respondidas: r.pct_respondidas,\n        tiempo_medio_resp_h: r.tiempo_medio_resp_h,\n        resenas_4_semanas: r['reseñas_4_semanas'] || r.resenas_4_semanas,\n        rating_4_semanas: r.rating_4_semanas,\n        pct_pos: r.pct_pos,\n        pct_neutras: r.pct_neutras,\n        pct_neg: r.pct_neg,\n        distribucion: { '1': r.distribucion_1, '2': r.distribucion_2, '3': r.distribucion_3, '4': r.distribucion_4, '5': r.distribucion_5 },\n        fotos_ultimo_mes: r.fotos_ultimo_mes,\n        seo_score: r.seo_score\n      };\n    }\n\n  } else if (functionName === 'consultar_tendencia') {\n    const semanasPedidas = Math.max(1, Math.min(4, parseInt(functionArgs.semanas, 10) || 4));\n    const sorted = rows.slice().sort((a, b) => String(b.semana_iso || '').localeCompare(String(a.semana_iso || '')));\n    const top = sorted.slice(0, semanasPedidas).reverse();\n    if (!top.length) {\n      functionResponse = { ok: false, error: `Sin datos de tendencia para '${functionArgs.franquicia}'.` };\n    } else {\n      functionResponse = {\n        ok: true,\n        franquicia: functionArgs.franquicia,\n        semanas_devueltas: top.length,\n        tendencia: top.map(r => ({\n          semana_iso: r.semana_iso,\n          resenas_nuevas: r['reseñas_nuevas'] || r.resenas_nuevas,\n          rating_promedio_semana: r.rating_promedio_semana,\n          respondidas: r.respondidas,\n          pendientes: r.pendientes\n        }))\n      };\n    }\n\n  } else if (functionName === 'guardar_recordatorio') {\n    if (rows.length) {\n      functionResponse = { ok: true, mensaje: `Recordatorio guardado para ${functionArgs.fecha_iso}.`, texto: functionArgs.texto, fecha_recordar: functionArgs.fecha_iso };\n    } else {\n      functionResponse = { ok: false, error: 'No se pudo guardar el recordatorio.' };\n    }\n\n  } else if (functionName === 'consultar_premios') {\n    const periodoDias = Math.max(1, Math.min(90, parseInt(functionArgs.periodo_dias, 10) || 30));\n    const ahora = new Date();\n    const desde = new Date(ahora.getTime() - periodoDias * 24 * 60 * 60 * 1000);\n    const validRows = rows.filter(r => r && (r.created_at || r.token));\n    if (!validRows.length) {\n      functionResponse = { ok: false, error: 'No tengo configurado el origen de premios todavía o está vacío.' };\n    } else {\n      const enPeriodo = validRows.filter(r => {\n        const t = Date.parse(r.created_at || '');\n        return Number.isFinite(t) && t >= desde.getTime();\n      });\n      const canjeados = enPeriodo.filter(r => String(r.estado || '').toLowerCase() === 'canjeado' || r.timestamp_canjeado);\n      const totalImporte = enPeriodo.reduce((s, r) => s + (Number(r.importe) || 0), 0);\n      const distribucion = {};\n      for (const r of enPeriodo) {\n        const tipo = String(r.premio_tipo || 'desconocido');\n        distribucion[tipo] = (distribucion[tipo] || 0) + 1;\n      }\n      functionResponse = {\n        ok: true,\n        periodo_dias: periodoDias,\n        total_premios_emitidos: enPeriodo.length,\n        total_canjeados: canjeados.length,\n        valor_total_compras_eur: Math.round(totalImporte * 100) / 100,\n        distribucion_por_tipo: distribucion\n      };\n    }\n\n  } else if (functionName === 'consultar_resenas_recientes') {\n    const apiData = rows[0] || {};\n    const reviewsAll = Array.isArray(apiData.reviews) ? apiData.reviews : [];\n    const dias = Math.max(1, Math.min(30, parseInt(functionArgs.dias, 10) || 7));\n    const ahora = new Date();\n    const desde = new Date(ahora.getTime() - dias * 24 * 60 * 60 * 1000);\n    const ratingMap = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };\n    const recientes = reviewsAll.filter(r => {\n      const t = Date.parse(r.createTime || '');\n      return Number.isFinite(t) && t >= desde.getTime();\n    });\n    recientes.sort((a, b) => Date.parse(b.createTime || '') - Date.parse(a.createTime || ''));\n    const top = recientes.slice(0, 5).map(r => ({\n      autor: r.reviewer && r.reviewer.displayName || 'Anónimo',\n      rating: ratingMap[r.starRating] || 0,\n      fecha: r.createTime,\n      texto: (r.comment || '').slice(0, 400),\n      respondida: !!(r.reviewReply && r.reviewReply.comment)\n    }));\n    if (!recientes.length) {\n      functionResponse = { ok: true, franquicia: functionArgs.franquicia, dias, total_recientes: 0, resenas: [], mensaje: `Sin reseñas nuevas en los últimos ${dias} días.` };\n    } else {\n      functionResponse = { ok: true, franquicia: functionArgs.franquicia, dias, total_recientes: recientes.length, resenas: top };\n    }\n\n  } else if (functionName === 'guardar_aprendizaje') {\n    if (rows.length) {\n      functionResponse = { ok: true, mensaje: `Aprendizaje guardado: ${functionArgs.clave}`, clave: functionArgs.clave, valor: functionArgs.valor };\n    } else {\n      functionResponse = { ok: false, error: 'No se pudo guardar el aprendizaje.' };\n    }\n\n  } else if (functionName === 'consultar_aprendizajes') {\n    const tema = String(functionArgs.tema || '').toLowerCase().trim();\n    const aprendizajes = rows.filter(r => r && (r.clave || r.valor));\n    let filtrados;\n    if (!tema) {\n      filtrados = aprendizajes;\n    } else {\n      filtrados = aprendizajes.filter(r => {\n        const c = String(r.clave || '').toLowerCase();\n        const v = String(r.valor || '').toLowerCase();\n        return c.includes(tema) || v.includes(tema);\n      });\n    }\n    if (!filtrados.length) {\n      functionResponse = { ok: true, total: 0, aprendizajes: [], mensaje: tema ? `Sin aprendizajes que contengan '${tema}'.` : 'Aún no hay aprendizajes guardados.' };\n    } else {\n      functionResponse = { ok: true, total: filtrados.length, aprendizajes: filtrados.map(r => ({ fecha_iso: r.fecha_iso, clave: r.clave, valor: r.valor })) };\n    }\n\n  } else if (functionName === 'consultar_campanas_activas') {\n    const apiData = rows[0] || {};\n    const data = Array.isArray(apiData.data) ? apiData.data : [];\n    if (apiData.error) {\n      functionResponse = { ok: false, error: 'Meta API error: ' + (apiData.error.message || 'desconocido') };\n    } else if (!data.length) {\n      functionResponse = { ok: true, total: 0, total_activas: 0, total_pausadas: 0, total_archivadas: 0, campanas: [], mensaje: 'No hay ninguna campaña en la cuenta.' };\n    } else {\n      const counts = data.reduce((acc, c) => {\n        const s = String(c.effective_status || c.status || 'unknown').toUpperCase();\n        if (s === 'ACTIVE') acc.activas++;\n        else if (s === 'PAUSED' || s === 'PAUSED_BY_USER') acc.pausadas++;\n        else if (s.includes('ARCHIV') || s.includes('DELET')) acc.archivadas++;\n        else acc.otros++;\n        return acc;\n      }, { activas: 0, pausadas: 0, archivadas: 0, otros: 0 });\n      const mensaje = counts.activas === 0 && counts.pausadas > 0\n        ? 'Todas tus campañas están pausadas (' + counts.pausadas + '). Puedes consultar su rendimiento histórico con consultar_performance_campana usando el campaign_id.'\n        : 'Hay ' + counts.activas + ' activas, ' + counts.pausadas + ' pausadas y ' + counts.archivadas + ' archivadas.';\n      functionResponse = {\n        ok: true,\n        total: data.length,\n        total_activas: counts.activas,\n        total_pausadas: counts.pausadas,\n        total_archivadas: counts.archivadas,\n        mensaje,\n        campanas: data.map(c => ({\n          id: c.id,\n          nombre: c.name,\n          status: c.status,\n          effective_status: c.effective_status,\n          objetivo: c.objective,\n          presupuesto_diario_eur: c.daily_budget ? Math.round((Number(c.daily_budget) / 100) * 100) / 100 : null,\n          presupuesto_total_eur: c.lifetime_budget ? Math.round((Number(c.lifetime_budget) / 100) * 100) / 100 : null,\n          created_time: c.created_time,\n          updated_time: c.updated_time\n        }))\n      };\n    }\n\n  } else if (functionName === 'consultar_performance_campana') {\n    const apiData = rows[0] || {};\n    const data = Array.isArray(apiData.data) ? apiData.data : [];\n    if (apiData.error) {\n      functionResponse = { ok: false, error: 'Meta API error: ' + (apiData.error.message || 'desconocido') };\n    } else if (!data.length) {\n      functionResponse = { ok: true, campaign_id: functionArgs.campaign_id, periodo_dias: functionArgs.periodo_dias, mensaje: 'Sin datos de insights para ese periodo (campaña sin actividad o periodo demasiado corto).' };\n    } else {\n      const m = data[0] || {};\n      const actions = Array.isArray(m.actions) ? m.actions : [];\n      const conv = actions.filter(a => /purchase|lead|complete_registration|onsite_conversion/i.test(String(a.action_type))).reduce((s, a) => s + (Number(a.value) || 0), 0);\n      functionResponse = {\n        ok: true,\n        campaign_id: functionArgs.campaign_id,\n        periodo_dias: functionArgs.periodo_dias,\n        impresiones: Number(m.impressions) || 0,\n        clicks: Number(m.clicks) || 0,\n        gasto_eur: Math.round((Number(m.spend) || 0) * 100) / 100,\n        ctr: Number(m.ctr) || 0,\n        cpc_eur: Math.round((Number(m.cpc) || 0) * 100) / 100,\n        cpm_eur: Math.round((Number(m.cpm) || 0) * 100) / 100,\n        alcance: Number(m.reach) || 0,\n        frecuencia: Math.round((Number(m.frequency) || 0) * 100) / 100,\n        conversiones_estimadas: conv\n      };\n    }\n\n  } else if (functionName === 'consultar_ads_activos') {\n    const apiData = rows[0] || {};\n    const data = Array.isArray(apiData.data) ? apiData.data : [];\n    if (apiData.error) {\n      functionResponse = { ok: false, error: 'Meta API error: ' + (apiData.error.message || 'desconocido') };\n    } else if (!data.length) {\n      functionResponse = { ok: true, campaign_id: functionArgs.campaign_id, total: 0, ads: [], mensaje: 'No hay ads en esta campaña.' };\n    } else {\n      functionResponse = {\n        ok: true,\n        campaign_id: functionArgs.campaign_id,\n        total: data.length,\n        ads: data.map(a => ({ id: a.id, nombre: a.name, status: a.status, effective_status: a.effective_status, adset_id: a.adset_id }))\n      };\n    }\n\n  } else if (functionName === 'proponer_pausa_ad' || functionName === 'proponer_subir_budget' || functionName === 'proponer_bajar_budget') {\n    if (rows.length) {\n      functionResponse = { ok: true, mensaje: 'He enviado propuesta a Leandro vía Telegram, espera su confirmación.' };\n    } else {\n      functionResponse = { ok: false, error: 'No se pudo registrar la propuesta.' };\n    }\n\n  } else if (functionName === 'consultar_pedidos_woo') {\n    const data = Array.isArray(rows) ? rows.filter(r => r && r.id) : [];\n    if (!data.length) {\n      functionResponse = { ok: true, total: 0, pedidos: [], mensaje: 'No hay pedidos online en ese periodo y estado.' };\n    } else {\n      const total_eur = data.reduce((s, o) => s + (Number(o.total) || 0), 0);\n      const byStatus = data.reduce((acc, o) => { acc[o.status] = (acc[o.status] || 0) + 1; return acc; }, {});\n      functionResponse = {\n        ok: true,\n        total: data.length,\n        total_eur: Math.round(total_eur * 100) / 100,\n        conteo_por_estado: byStatus,\n        pedidos: data.slice(0, 20).map(o => ({\n          id: o.id,\n          numero: o.number,\n          estado: o.status,\n          fecha: o.date_created,\n          total_eur: Number(o.total) || 0,\n          cliente: (o.billing && (o.billing.first_name || '') + ' ' + (o.billing.last_name || '')).trim() || 'Invitado',\n          email: o.billing && o.billing.email || '',\n          items: (o.line_items || []).slice(0, 5).map(it => `${it.quantity}x ${it.name}`).join(', ')\n        }))\n      };\n    }\n  } else if (functionName === 'consultar_top_productos_woo') {\n    const data = Array.isArray(rows) ? rows.filter(r => r && r.id) : [];\n    if (!data.length) {\n      functionResponse = { ok: true, total: 0, productos: [], mensaje: 'No hay productos.' };\n    } else {\n      functionResponse = {\n        ok: true,\n        total: data.length,\n        productos: data.map(p => ({\n          id: p.id,\n          nombre: p.name,\n          precio_eur: Number(p.price) || 0,\n          stock: p.stock_status,\n          ventas_total: p.total_sales || 0,\n          categorias: (p.categories || []).map(c => c.name).join(', '),\n          permalink: p.permalink\n        }))\n      };\n    }\n  } else if (functionName === 'consultar_resumen_ventas_woo') {\n    const data = Array.isArray(rows) && rows.length ? rows[0] : {};\n    if (!data || data.code) {\n      functionResponse = { ok: false, error: 'No se pudo obtener resumen: ' + (data.message || data.code || 'sin datos') };\n    } else {\n      const total_sales = Number(data.total_sales) || 0;\n      const total_orders = Number(data.total_orders) || 0;\n      functionResponse = {\n        ok: true,\n        periodo_dias: functionArgs.periodo_dias,\n        total_ventas_eur: Math.round(total_sales * 100) / 100,\n        total_pedidos: total_orders,\n        nota: 'Endpoint /reports/sales de WooCommerce. Si los numeros son 0 puede ser que no haya pedidos en ese periodo.'\n      };\n    }\n  } else {\n    functionResponse = { ok: false, error: `Tool desconocida: ${functionName}` };\n  }\n} catch (e) {\n  functionResponse = { ok: false, error: 'Error procesando resultado de tool: ' + (e.message || String(e)) };\n}\n\n// Construir mensajes Claude para el followup:\n//  - Reusamos messages previos\n//  - Añadimos assistant message con su content original (que incluye tool_use)\n//  - Añadimos user message con tool_result\nconst prevMessages = (prep.messages && Array.isArray(prep.messages)) ? prep.messages : ((prep.contents && Array.isArray(prep.contents)) ? prep.contents : []);\nconst messages = prevMessages.slice();\n\n// Fallback de assistantContent si no se hubiera propagado\nconst safeAssistantContent = Array.isArray(assistantContent) && assistantContent.length\n  ? assistantContent\n  : [{ type: 'tool_use', id: toolUseId || 'fallback_id', name: functionName, input: functionArgs }];\n\nmessages.push({ role: 'assistant', content: safeAssistantContent });\nmessages.push({\n  role: 'user',\n  content: [{\n    type: 'tool_result',\n    tool_use_id: toolUseId || 'fallback_id',\n    content: JSON.stringify(functionResponse)\n  }]\n});\n\nconst iteration = (typeof prep.iteration === 'number' ? prep.iteration : 0) + 1;\n\nconst claudeBody = {\n  model: 'claude-sonnet-5-5',\n  max_tokens: 6000,                       // cuenta lo que piensa y lo que responde\n  output_config: { effort: 'low' },       // conversación: respuestas rápidas\n  tool_choice: { type: 'auto', disable_parallel_tool_use: true },\n  system: prep.systemPrompt || extractFirst.systemPrompt,\n  messages,\n  tools: prep.tools || extractFirst.tools\n};\n\nreturn [{ json: {\n  claudeBody,\n  geminiBody: claudeBody,\n  messages,\n  contents: messages,\n  systemPrompt: prep.systemPrompt || extractFirst.systemPrompt,\n  tools: prep.tools || extractFirst.tools,\n  functionName,\n  functionArgs,\n  functionResponse,\n  toolUseId,\n  iteration,\n  currentUserText: prep.currentUserText || extractFirst.currentUserText,\n  userId: prep.userId || extractFirst.userId,\n  chatId: prep.chatId || extractFirst.chatId,\n  messageId: prep.messageId || extractFirst.messageId,\n  nombre: prep.nombre || extractFirst.nombre,\n  fechaIso: prep.fechaIso || extractFirst.fechaIso,\n  tokensInAcc: (prep.tokensInAcc || prep.tokensIn || 0),\n  tokensOutAcc: (prep.tokensOutAcc || prep.tokensOut || 0)\n} }];\n"
+      }
+    },
+    {
+      "id": "http-gemini-followup",
+      "name": "HTTP - Gemini Followup",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 10000,
+      "onError": "continueRegularOutput",
+      "position": [
+        2864,
+        -304
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.claudeBody || $json.geminiBody) }}",
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "code-extract-followup",
+      "name": "Code - Extract Followup",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3104,
+        -304
+      ],
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Parser multi-turn de Claude (followup)\nconst MAX_ITERATIONS = 4;\nconst resp = $input.first().json;\nconst toolCtx = $('Code - Build Tool Result').item.json;\n\nlet isFunctionCall = false;\nlet functionName = null;\nlet functionArgs = null;\nlet toolUseId = null;\nlet assistantContent = null;\nlet replyText = '';\n\nconst usage = resp.usage || {};\nconst tokensIn2 = Number(usage.input_tokens || 0);\nconst tokensOut2 = Number(usage.output_tokens || 0);\nconst tokensInAcc = (toolCtx.tokensInAcc || 0) + tokensIn2;\nconst tokensOutAcc = (toolCtx.tokensOutAcc || 0) + tokensOut2;\nconst iteration = toolCtx.iteration || 1;\n\nif (resp && resp.error) {\n  const errMsg = String(resp.error.message || '');\n  const errType = String(resp.error.type || '');\n  if (errType === 'rate_limit_error' || /rate|quota/i.test(errMsg)) {\n    replyText = '⏳ Estoy saturado momentaneamente (Claude rate limit). Reintenta en 30s.';\n  } else if (errType === 'overloaded_error' || /internal|unavail/i.test(errMsg)) {\n    replyText = '⚠️ Claude está sobrecargado. Reintenta en unos minutos.';\n  } else {\n    replyText = '⚠️ Problema técnico al continuar (' + (errType || errMsg.slice(0,80)) + ').';\n  }\n} else if (resp && resp.stop_reason === 'refusal') {\n  replyText = 'No puedo ayudarte con esa petición tal como está planteada. Prueba a pedírmelo de otra forma.';\n} else if (Array.isArray(resp.content)) {\n  assistantContent = resp.content;\n  const toolUse = resp.content.find(c => c.type === 'tool_use');\n  if (toolUse) {\n    if (iteration < MAX_ITERATIONS) {\n      isFunctionCall = true;\n      functionName = toolUse.name;\n      functionArgs = toolUse.input || {};\n      toolUseId = toolUse.id;\n    } else {\n      if (toolCtx.functionResponse && toolCtx.functionResponse.ok === false) {\n        replyText = 'No pude completar: ' + (toolCtx.functionResponse.error || 'error desconocido') + '. Reformula más simple por favor.';\n      } else {\n        replyText = 'La consulta es demasiado compleja. Prueba con algo más concreto.';\n      }\n    }\n  } else {\n    replyText = resp.content.filter(c => c.type === 'text').map(c => c.text || '').join('').trim();\n    if (!replyText) {\n      if (toolCtx.functionResponse && toolCtx.functionResponse.ok === false) {\n        replyText = 'No pude obtener los datos: ' + (toolCtx.functionResponse.error || 'error desconocido') + '.';\n      } else {\n        replyText = 'He consultado los datos pero no logré generar la respuesta. Vuelve a intentarlo.';\n      }\n    }\n  }\n} else {\n  replyText = '⚠️ Respuesta inesperada de Claude.';\n}\n\nreturn [{ json: {\n  isFunctionCall, functionName, functionArgs, toolUseId, assistantContent, replyText,\n  iteration,\n  contents: toolCtx.messages, messages: toolCtx.messages,\n  systemPrompt: toolCtx.systemPrompt, tools: toolCtx.tools,\n  tokensIn: tokensInAcc, tokensOut: tokensOutAcc,\n  tokensInAcc, tokensOutAcc,\n  currentUserText: toolCtx.currentUserText,\n  userId: toolCtx.userId, chatId: toolCtx.chatId, messageId: toolCtx.messageId, nombre: toolCtx.nombre,\n  fechaIso: toolCtx.fechaIso,\n  fromTool: true,\n  toolName: toolCtx.functionName\n} }];"
+      }
+    },
+    {
+      "id": "sticky-fase-a2",
+      "name": "Sticky - Fase A.2 Tools",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1536,
+        -768
+      ],
+      "parameters": {
+        "content": "## Fase B.1 — Function Calling (8 Tools)\n\nGemini ahora tiene 8 tools:\n\n**Reseñas / KPIs:**\n- `consultar_dashboard()` → Sheet KPIs (resumen 4 franquicias)\n- `consultar_franquicia(nombre)` → KPIs UNA franquicia\n- `consultar_tendencia(franquicia, semanas)` → Tendencia 4 semanas\n- `consultar_resenas_recientes(franquicia, dias)` → HTTP GBP API en vivo, top 5 más recientes\n\n**Fidelización:**\n- `consultar_premios(periodo_dias)` → Sheet Premios (canjes últimos N días)\n\n**Memoria personal:**\n- `guardar_recordatorio(texto, fecha_iso)` → Append Recordatorios\n- `guardar_aprendizaje(clave, valor)` → Append Aprendizajes\n- `consultar_aprendizajes(tema)` → Lee Aprendizajes con filtro\n\n**Flujo:**\n1. Gemini decide tool o respuesta directa\n2. Si tool: rama → read/write/HTTP → Build Result → followup Gemini con functionResponse\n3. Multi-turn safe (máx 4 iteraciones)\n4. Anti Alucinacion respeta `fromTool=true`\n\n**Temperature 0.3** para function calling fiable.",
+        "height": 480,
+        "width": 580
+      }
+    },
+    {
+      "id": "tool-premios-read",
+      "name": "Tool - Premios Read",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2384,
+        272
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{GOOGLE_SHEET_ID}}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Premios",
+          "mode": "name"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "tool-resenas-recientes",
+      "name": "Tool - Resenas Recientes Read",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "position": [
+        2384,
+        512
+      ],
+      "parameters": {
+        "url": "=https://mybusiness.googleapis.com/v4/accounts/{{ $json.accountId }}/locations/{{ $json.locationId }}/reviews",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleBusinessProfileOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "pageSize",
+              "value": "20"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "tool-aprendizaje-append",
+      "name": "Tool - Aprendizaje Append",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2384,
+        752
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{GOOGLE_SHEET_ID}}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Aprendizajes",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "fecha_iso": "={{ $json.fechaIso }}",
+            "clave": "={{ $json.functionArgs.clave }}",
+            "valor": "={{ $json.functionArgs.valor }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "fecha_iso",
+              "displayName": "fecha_iso",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "clave",
+              "displayName": "clave",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "valor",
+              "displayName": "valor",
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "tool-aprendizajes-read",
+      "name": "Tool - Aprendizajes Read",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2384,
+        992
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{GOOGLE_SHEET_ID}}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Aprendizajes",
+          "mode": "name"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "tool-meta-campanas",
+      "name": "Tool - Meta Campanas Activas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 10000,
+      "onError": "continueRegularOutput",
+      "position": [
+        2384,
+        1232
+      ],
+      "parameters": {
+        "url": "=https://graph.facebook.com/v27.0/act_{{AD_ACCOUNT_ID}}/campaigns",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "id,name,status,objective,daily_budget,lifetime_budget,effective_status,configured_status,created_time,updated_time"
+            },
+            {
+              "name": "limit",
+              "value": "100"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth"
+      }
+    },
+    {
+      "id": "tool-meta-perf",
+      "name": "Tool - Meta Performance Campana",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 10000,
+      "onError": "continueRegularOutput",
+      "position": [
+        2384,
+        1472
+      ],
+      "parameters": {
+        "url": "=https://graph.facebook.com/v27.0/{{ $json.functionArgs.campaign_id }}/insights",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "impressions,clicks,spend,actions,ctr,cpc,cpm,reach,frequency"
+            },
+            {
+              "name": "date_preset",
+              "value": "={{ ([7,14,28,30,90].includes(parseInt($json.functionArgs.periodo_dias,10)) ? 'last_'+parseInt($json.functionArgs.periodo_dias,10)+'d' : '') }}"
+            },
+            {
+              "name": "time_range",
+              "value": "={{ ([7,14,28,30,90].includes(parseInt($json.functionArgs.periodo_dias,10)) ? '' : JSON.stringify({since: new Date(Date.now() - (parseInt($json.functionArgs.periodo_dias,10)||7)*86400000).toISOString().slice(0,10), until: new Date().toISOString().slice(0,10)})) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth"
+      }
+    },
+    {
+      "id": "tool-meta-ads",
+      "name": "Tool - Meta Ads Activos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 10000,
+      "onError": "continueRegularOutput",
+      "position": [
+        2384,
+        1712
+      ],
+      "parameters": {
+        "url": "=https://graph.facebook.com/v27.0/{{ $json.functionArgs.campaign_id }}/ads",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "id,name,status,effective_status,adset_id"
+            },
+            {
+              "name": "effective_status",
+              "value": "[\"ACTIVE\",\"PAUSED\"]"
+            },
+            {
+              "name": "limit",
+              "value": "50"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth"
+      }
+    },
+    {
+      "id": "tool-proponer-pausa-tg",
+      "name": "Tool - Proponer Pausa Telegram",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "position": [
+        2384,
+        1952
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.telegram.org/bot{{ $credentials.telegramApi.accessToken }}/sendMessage",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "telegramApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"chat_id\": \"{{TELEGRAM_CHAT_ID}}\",\n  \"text\": {{ JSON.stringify('🚫 <b>Propuesta de pausa de DulceBot</b>\\nAd: <i>' + String($json.functionArgs.ad_name||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') + '</i>\\nMotivo: ' + String($json.functionArgs.motivo||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')) }},\n  \"parse_mode\": \"HTML\",\n  \"reply_markup\": {{ JSON.stringify({inline_keyboard:[[{text:'🚫 Pausar', callback_data:'meta_action_pause_'+$json.functionArgs.ad_id},{text:'❌ Cancelar', callback_data:'meta_action_cancel_'+$json.functionArgs.ad_id}]]}) }}\n}",
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "tool-proponer-pausa-append",
+      "name": "Tool - Proponer Pausa Append",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2624,
+        1952
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{GOOGLE_SHEET_ID}}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Acciones",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "fecha": "={{ $now.toISO() }}",
+            "tipo_accion": "propuesto_por_dulcebot",
+            "ad_id": "={{ $('Code - Extraer respuesta').item.json.functionArgs.ad_id || $('Code - Extract Followup').item.json.functionArgs.ad_id }}",
+            "ad_name": "={{ $('Code - Extraer respuesta').item.json.functionArgs.ad_name || $('Code - Extract Followup').item.json.functionArgs.ad_name }}",
+            "campaign_name": "",
+            "motivo": "={{ $('Code - Extraer respuesta').item.json.functionArgs.motivo || $('Code - Extract Followup').item.json.functionArgs.motivo }}",
+            "propuesto_en": "={{ $now.toISO() }}",
+            "confirmado_por": "",
+            "confirmado_en": "",
+            "resultado_api": "",
+            "error": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "fecha",
+              "displayName": "fecha",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tipo_accion",
+              "displayName": "tipo_accion",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ad_id",
+              "displayName": "ad_id",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ad_name",
+              "displayName": "ad_name",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "campaign_name",
+              "displayName": "campaign_name",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "motivo",
+              "displayName": "motivo",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "propuesto_en",
+              "displayName": "propuesto_en",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "confirmado_por",
+              "displayName": "confirmado_por",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "confirmado_en",
+              "displayName": "confirmado_en",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resultado_api",
+              "displayName": "resultado_api",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7d549abe-e7ae-42f0-bd62-950fb23fa125",
+      "name": "IF - Es Callback?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        128,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "is-callback",
+              "leftValue": "={{ $json.callback_query }}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "adfd4ae9-a9fe-4018-8e06-ecda9e5e23ac",
+      "name": "Llamar Action Handler",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        368,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "value": "O9DmCS8CsRq2bDm8",
+          "mode": "list",
+          "cachedResultName": "Meta Ads - Action Handler"
+        },
+        "mode": "each",
+        "options": {}
+      }
+    },
+    {
+      "id": "tool-proponer-subir-budget-tg",
+      "name": "Tool - Proponer Subir Budget Telegram",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "position": [
+        2384,
+        2192
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.telegram.org/bot{{ $credentials.telegramApi.accessToken }}/sendMessage",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "telegramApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"chat_id\": \"{{TELEGRAM_CHAT_ID}}\",\n  \"text\": {{ JSON.stringify('📈 <b>Propuesta SUBIR budget — DulceBot</b>\\nCampaña: <i>' + String($json.functionArgs.campaign_name||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') + '</i>\\nActual: €' + ($json.functionArgs.current_budget_eur||'?') + '/día\\nPropuesto: €' + ($json.functionArgs.new_budget_eur||'?') + '/día\\nMotivo: ' + String($json.functionArgs.motivo||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')) }},\n  \"parse_mode\": \"HTML\",\n  \"reply_markup\": {{ JSON.stringify({inline_keyboard:[[{text:'✅ Confirmar €'+$json.functionArgs.new_budget_eur+'/día', callback_data:'meta_action_budget_up_'+$json.functionArgs.campaign_id+'_'+$json.functionArgs.new_budget_eur},{text:'❌ Cancelar', callback_data:'meta_action_cancel_'+$json.functionArgs.campaign_id}]]}) }}\n}",
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "tool-proponer-subir-budget-append",
+      "name": "Tool - Proponer Subir Budget Append",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2624,
+        2192
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{GOOGLE_SHEET_ID}}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Acciones",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "fecha": "={{ $now.toISO() }}",
+            "tipo_accion": "propuesto_subir_budget_por_dulcebot",
+            "ad_id": "={{ $('Code - Extraer respuesta').item.json.functionArgs.campaign_id || $('Code - Extract Followup').item.json.functionArgs.campaign_id }}",
+            "ad_name": "={{ $('Code - Extraer respuesta').item.json.functionArgs.campaign_name || $('Code - Extract Followup').item.json.functionArgs.campaign_name }}",
+            "campaign_name": "={{ $('Code - Extraer respuesta').item.json.functionArgs.campaign_name || $('Code - Extract Followup').item.json.functionArgs.campaign_name }}",
+            "motivo": "={{ 'Subir budget €' + ($('Code - Extraer respuesta').item.json.functionArgs.current_budget_eur || $('Code - Extract Followup').item.json.functionArgs.current_budget_eur || '?') + ' → €' + ($('Code - Extraer respuesta').item.json.functionArgs.new_budget_eur || $('Code - Extract Followup').item.json.functionArgs.new_budget_eur || '?') + '/día. ' + ($('Code - Extraer respuesta').item.json.functionArgs.motivo || $('Code - Extract Followup').item.json.functionArgs.motivo || '') }}",
+            "propuesto_en": "={{ $now.toISO() }}",
+            "confirmado_por": "",
+            "confirmado_en": "",
+            "resultado_api": "",
+            "error": ""
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "tool-proponer-bajar-budget-tg",
+      "name": "Tool - Proponer Bajar Budget Telegram",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "position": [
+        2384,
+        2432
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.telegram.org/bot{{ $credentials.telegramApi.accessToken }}/sendMessage",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "telegramApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"chat_id\": \"{{TELEGRAM_CHAT_ID}}\",\n  \"text\": {{ JSON.stringify('📉 <b>Propuesta BAJAR budget — DulceBot</b>\\nCampaña: <i>' + String($json.functionArgs.campaign_name||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') + '</i>\\nActual: €' + ($json.functionArgs.current_budget_eur||'?') + '/día\\nPropuesto: €' + ($json.functionArgs.new_budget_eur||'?') + '/día\\nMotivo: ' + String($json.functionArgs.motivo||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')) }},\n  \"parse_mode\": \"HTML\",\n  \"reply_markup\": {{ JSON.stringify({inline_keyboard:[[{text:'✅ Confirmar €'+$json.functionArgs.new_budget_eur+'/día', callback_data:'meta_action_budget_down_'+$json.functionArgs.campaign_id+'_'+$json.functionArgs.new_budget_eur},{text:'❌ Cancelar', callback_data:'meta_action_cancel_'+$json.functionArgs.campaign_id}]]}) }}\n}",
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "tool-proponer-bajar-budget-append",
+      "name": "Tool - Proponer Bajar Budget Append",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2624,
+        2432
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "{{GOOGLE_SHEET_ID}}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Acciones",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "fecha": "={{ $now.toISO() }}",
+            "tipo_accion": "propuesto_bajar_budget_por_dulcebot",
+            "ad_id": "={{ $('Code - Extraer respuesta').item.json.functionArgs.campaign_id || $('Code - Extract Followup').item.json.functionArgs.campaign_id }}",
+            "ad_name": "={{ $('Code - Extraer respuesta').item.json.functionArgs.campaign_name || $('Code - Extract Followup').item.json.functionArgs.campaign_name }}",
+            "campaign_name": "={{ $('Code - Extraer respuesta').item.json.functionArgs.campaign_name || $('Code - Extract Followup').item.json.functionArgs.campaign_name }}",
+            "motivo": "={{ 'Bajar budget €' + ($('Code - Extraer respuesta').item.json.functionArgs.current_budget_eur || $('Code - Extract Followup').item.json.functionArgs.current_budget_eur || '?') + ' → €' + ($('Code - Extraer respuesta').item.json.functionArgs.new_budget_eur || $('Code - Extract Followup').item.json.functionArgs.new_budget_eur || '?') + '/día. ' + ($('Code - Extraer respuesta').item.json.functionArgs.motivo || $('Code - Extract Followup').item.json.functionArgs.motivo || '') }}",
+            "propuesto_en": "={{ $now.toISO() }}",
+            "confirmado_por": "",
+            "confirmado_en": "",
+            "resultado_api": "",
+            "error": ""
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "tg_indicator",
+      "name": "TG - Indicador Procesando",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        840,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Entrada desde Reseñas Auto').first().json.message.chat.id }}",
+        "text": "⏳ Consultando datos, dame unos segundos…",
+        "additionalFields": {
+          "disable_notification": true,
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "if_voice",
+      "name": "IF - Es Voz?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -128,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "has_voice",
+              "leftValue": "={{ $json.message && $json.message.voice }}",
+              "rightValue": "",
+              "operator": {
+                "type": "object",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "build_gemini_audio",
+      "name": "Build Gemini Audio Body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        -200
+      ],
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Prepara body Gemini para transcribir audio recibido como binary\nconst bin = $input.first().binary || {};\nconst key = Object.keys(bin)[0];\nif (!key) throw new Error('No binary audio recibido');\nconst b = bin[key];\nconst mime = b.mimeType || 'audio/ogg';\nconst base64 = b.data;\n\nconst geminiBody = {\n  contents: [{\n    role: 'user',\n    parts: [\n      { inline_data: { mime_type: mime, data: base64 } },\n      { text: 'Transcribe este audio en español literalmente. Devuelve SOLO el texto que se escucha, sin interpretaciones, sin añadir signos extra, sin marcar el hablante. Si no se entiende, devuelve cadena vacía.' }\n    ]\n  }],\n  generationConfig: { temperature: 0, maxOutputTokens: 1024 }\n};\n\nreturn [{ json: { geminiBody } }];"
+      }
+    },
+    {
+      "id": "gemini_transcribe",
+      "name": "Gemini Transcribir",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "retryOnFail": false,
+      "maxTries": 1,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput",
+      "position": [
+        784,
+        -200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.geminiBody) }}",
+        "options": {
+          "timeout": 60000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth"
+      }
+    },
+    {
+      "id": "inject_text",
+      "name": "Inject Text desde Voz",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1008,
+        -200
+      ],
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Recibe respuesta de Gemini y reinjecta el texto transcrito en message.text\n// Devuelve un item con shape igual al Telegram Trigger pero con text rellenado.\nconst resp = $input.first().json;\nconst trigger = $('Entrada desde Reseñas Auto').first().json;\n\nlet text = '';\ntry {\n  text = (resp.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();\n} catch (e) { text = ''; }\n\nif (!text) {\n  text = '[No pude transcribir el audio. Vuelve a intentarlo o escríbeme el mensaje.]';\n}\n\nreturn [{\n  json: {\n    ...trigger,\n    message: {\n      ...trigger.message,\n      text: text,\n      _from_voice: true\n    }\n  }\n}];"
+      }
+    },
+    {
+      "id": "tg_getfile_native",
+      "name": "TG Get Audio (native)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        112,
+        -200
+      ],
+      "parameters": {
+        "resource": "file",
+        "operation": "get",
+        "fileId": "={{ $json.message.voice.file_id }}",
+        "download": true
+      }
+    },
+    {
+      "id": "tool_wc_pedidos",
+      "name": "Tool - WC Pedidos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2384,
+        2672
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://rollodecanela.es/wp-json/wc/v3/orders",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "wordpressApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "status",
+              "value": "={{ $json.functionArgs.estado || 'any' }}"
+            },
+            {
+              "name": "after",
+              "value": "={{ new Date(Date.now() - (parseInt($json.functionArgs.dias,10) || 30) * 86400000).toISOString() }}"
+            },
+            {
+              "name": "per_page",
+              "value": "50"
+            },
+            {
+              "name": "orderby",
+              "value": "date"
+            },
+            {
+              "name": "order",
+              "value": "desc"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "tool_wc_productos_top",
+      "name": "Tool - WC Productos Top",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2384,
+        2912
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://rollodecanela.es/wp-json/wc/v3/products",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "wordpressApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "orderby",
+              "value": "popularity"
+            },
+            {
+              "name": "order",
+              "value": "desc"
+            },
+            {
+              "name": "per_page",
+              "value": "={{ Math.min(parseInt($json.functionArgs.limite,10) || 10, 30) }}"
+            },
+            {
+              "name": "search",
+              "value": "={{ $json.functionArgs.busqueda || '' }}"
+            },
+            {
+              "name": "status",
+              "value": "publish"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "tool_wc_resumen_ventas",
+      "name": "Tool - WC Resumen Ventas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2384,
+        3152
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://rollodecanela.es/wp-json/wc/v3/reports/sales",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "wordpressApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "date_min",
+              "value": "={{ new Date(Date.now() - (parseInt($json.functionArgs.periodo_dias,10) || 30) * 86400000).toISOString().slice(0,10) }}"
+            },
+            {
+              "name": "date_max",
+              "value": "={{ new Date().toISOString().slice(0,10) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "pedir-meta",
+      "name": "Pedir locales (meta_ads)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1724,
+        672
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Guarda lo que pidio el agente y pide la lista de locales (un solo item)\nreturn [{ json: { modulo: 'meta_ads', functionArgs: $input.first().json.functionArgs || {} }, pairedItem: { item: 0 } }];"
+      }
+    },
+    {
+      "id": "locales-meta",
+      "name": "Lista Locales (meta_ads)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1944,
+        672
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "KQIeOYjPUmQCLzAk",
+          "mode": "id"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "resolver-meta",
+      "name": "Resolver local (meta_ads)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2164,
+        672
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Busca el local que pide el agente (functionArgs.franquicia, p. ej. \"Centro Málaga\") en la pestana Locales.\n// Acepta nombre corto, nombre de Google o local_id; si no, el nombre corto que empiece por lo pedido.\nconst args = $('Pedir locales (meta_ads)').first().json.functionArgs || {};\nconst norm = s => String(s || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().trim();\nconst q = norm(args.franquicia);\nconst locales = $input.all().map(i => i.json);\nlet m = locales.filter(l => [l.nombre_corto, l.nombre, l.local_id].some(v => norm(v) === q));\nif (!m.length && q) m = locales.filter(l => norm(l.nombre_corto).startsWith(q));\nconst loc = m.length === 1 ? m[0] : {};\n// pairedItem explicito: \"Code - Build Tool Result\" sigue el rastro hasta \"Code - Extraer respuesta\" con .item\nreturn [{ json: { functionArgs: args, accountId: loc.account_id || '', locationId: loc.location_id || '' }, pairedItem: { item: 0 } }];"
+      }
+    },
+    {
+      "id": "entrada-resenas",
+      "name": "Entrada desde Reseñas Auto",
+      "notes": "Recibe de \"Reseñas Auto v3\" (el único receptor del bot de Telegram) los mensajes sueltos y los botones meta_action_*.",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    }
+  ],
+  "connections": {
+    "Switch - Tipo de mensaje": {
+      "main": [
+        [
+          {
+            "node": "Sheets Lookup Whitelist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets Lookup Whitelist": {
+      "main": [
+        [
+          {
+            "node": "IF - Autorizado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Construir prompt Gemini": {
+      "main": [
+        [
+          {
+            "node": "HTTP - Llamar Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP - Llamar Gemini": {
+      "main": [
+        [
+          {
+            "node": "Code - Extraer respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram - Send Message": {
+      "main": [
+        [
+          {
+            "node": "Sheets Append - User",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Sheets Append - Assistant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Anti Alucinacion": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Send Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Extraer respuesta": {
+      "main": [
+        [
+          {
+            "node": "Switch - Function Call?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch - Function Call?": {
+      "main": [
+        [
+          {
+            "node": "Switch - Tool Name",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code - Anti Alucinacion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch - Tool Name": {
+      "main": [
+        [
+          {
+            "node": "Tool - Dashboard Read",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tool - Franquicia Read",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tool - Tendencia Read",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tool - Recordatorio Append",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tool - Premios Read",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pedir locales (meta_ads)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tool - Aprendizaje Append",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tool - Aprendizajes Read",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tool - Meta Campanas Activas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tool - Meta Performance Campana",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tool - Meta Ads Activos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tool - Proponer Pausa Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tool - Proponer Subir Budget Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tool - Proponer Bajar Budget Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tool - WC Pedidos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tool - WC Productos Top",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tool - WC Resumen Ventas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool - Dashboard Read": {
+      "main": [
+        [
+          {
+            "node": "Code - Build Tool Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool - Franquicia Read": {
+      "main": [
+        [
+          {
+            "node": "Code - Build Tool Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool - Tendencia Read": {
+      "main": [
+        [
+          {
+            "node": "Code - Build Tool Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool - Recordatorio Append": {
+      "main": [
+        [
+          {
+            "node": "Code - Build Tool Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Build Tool Result": {
+      "main": [
+        [
+          {
+            "node": "HTTP - Gemini Followup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP - Gemini Followup": {
+      "main": [
+        [
+          {
+            "node": "Code - Extract Followup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Extract Followup": {
+      "main": [
+        [
+          {
+            "node": "Switch - Function Call?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool - Premios Read": {
+      "main": [
+        [
+          {
+            "node": "Code - Build Tool Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool - Resenas Recientes Read": {
+      "main": [
+        [
+          {
+            "node": "Code - Build Tool Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool - Aprendizaje Append": {
+      "main": [
+        [
+          {
+            "node": "Code - Build Tool Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool - Aprendizajes Read": {
+      "main": [
+        [
+          {
+            "node": "Code - Build Tool Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool - Meta Campanas Activas": {
+      "main": [
+        [
+          {
+            "node": "Code - Build Tool Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool - Meta Performance Campana": {
+      "main": [
+        [
+          {
+            "node": "Code - Build Tool Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool - Meta Ads Activos": {
+      "main": [
+        [
+          {
+            "node": "Code - Build Tool Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool - Proponer Pausa Telegram": {
+      "main": [
+        [
+          {
+            "node": "Tool - Proponer Pausa Append",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool - Proponer Pausa Append": {
+      "main": [
+        [
+          {
+            "node": "Code - Build Tool Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Es Callback?": {
+      "main": [
+        [
+          {
+            "node": "Llamar Action Handler",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "IF - Es Voz?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool - Proponer Subir Budget Telegram": {
+      "main": [
+        [
+          {
+            "node": "Tool - Proponer Subir Budget Append",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool - Proponer Subir Budget Append": {
+      "main": [
+        [
+          {
+            "node": "Code - Build Tool Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool - Proponer Bajar Budget Telegram": {
+      "main": [
+        [
+          {
+            "node": "Tool - Proponer Bajar Budget Append",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool - Proponer Bajar Budget Append": {
+      "main": [
+        [
+          {
+            "node": "Code - Build Tool Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Autorizado?": {
+      "main": [
+        [
+          {
+            "node": "TG - Indicador Procesando",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TG - Indicador Procesando": {
+      "main": [
+        [
+          {
+            "node": "Sheets Read Conversaciones",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets Read Conversaciones": {
+      "main": [
+        [
+          {
+            "node": "Code - Construir prompt Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Es Voz?": {
+      "main": [
+        [
+          {
+            "node": "TG Get Audio (native)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Switch - Tipo de mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Gemini Audio Body": {
+      "main": [
+        [
+          {
+            "node": "Gemini Transcribir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Transcribir": {
+      "main": [
+        [
+          {
+            "node": "Inject Text desde Voz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inject Text desde Voz": {
+      "main": [
+        [
+          {
+            "node": "Switch - Tipo de mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TG Get Audio (native)": {
+      "main": [
+        [
+          {
+            "node": "Build Gemini Audio Body",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool - WC Pedidos": {
+      "main": [
+        [
+          {
+            "node": "Code - Build Tool Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool - WC Productos Top": {
+      "main": [
+        [
+          {
+            "node": "Code - Build Tool Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tool - WC Resumen Ventas": {
+      "main": [
+        [
+          {
+            "node": "Code - Build Tool Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pedir locales (meta_ads)": {
+      "main": [
+        [
+          {
+            "node": "Lista Locales (meta_ads)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lista Locales (meta_ads)": {
+      "main": [
+        [
+          {
+            "node": "Resolver local (meta_ads)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolver local (meta_ads)": {
+      "main": [
+        [
+          {
+            "node": "Tool - Resenas Recientes Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Entrada desde Reseñas Auto": {
+      "main": [
+        [
+          {
+            "node": "IF - Es Callback?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
